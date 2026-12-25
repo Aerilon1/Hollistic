@@ -1,0 +1,33 @@
+{
+  "about": "W6 W6, handoff ruling 10; 1510): Remove Background on the animation_twos character. One click on the character's shirt at frame 0, then `cutout.propagate` over the first half of the shot (frames 0-23) and an export, whose pre-stage propagates the rest before its first frame (D1); the `cutout` checkpoint renders the cut-out layer and checks every source frame's mask against the generator's alpha (`cutout_iou`: mean IoU >= 0.90, every frame >= 0.80). CPU tier: Remove Background's stand-in model (crates/regress/src/standins.rs `PaletteCutout`: the generator's foreground on each frame) tests the plumbing (the mask store, the passes both ways, the pre-stage, the export). GPU tier (CP27): SAM 2.1 Base+, the real model, at 960x540; the shot has a cut at 1.5 s that SAM 2.1's memory has to carry the character across. 1560: `cutout_jf` (J&F >= 0.95 within 3 scripted clicks).",
+  "tiers": ["cpu", "gpu"],
+  "requires": {"gpu": ["sam2.1-base-plus-encoder", "sam2.1-base-plus-decoder", "sam2.1-base-plus-memory-encoder", "sam2.1-base-plus-memory-attention"]},
+  "media": [
+    {"as": "animation", "generator": "animation_twos", "params": {"seconds": 2}, "gpu": {"width": 960, "height": 540}}
+  ],
+  "steps": [
+    {"cmd": "file.import", "params": {"paths": ["$animation.first"], "sequence": true, "frameRate": 24}, "as": "imp"},
+    {"cmd": "comp.new", "params": {"name": "Cutout", "width": 320, "height": 180, "frameRate": 24, "duration": 2}, "as": "comp", "gpu": {"width": 960, "height": 540}},
+    {"cmd": "layer.addItem", "params": {"comp": "$comp.comp", "item": "$imp.items.0"}, "as": "layer"},
+    {"cmd": "cutout.pick", "params": {"comp": "$comp.comp", "layer": "$layer.layer", "time": 0, "point": [164, 117], "wait": true}, "as": "pick", "gpu": {"point": [492, 351], "box": [412, 212, 572, 418]},
+     "why": "The torso's centre on frame 0 (media.rs draw_character: x = 0.55 w - 12 s, y = 0.55 h + 18 s; s = h / 180). 2974: the GPU tier adds a box around the whole character on frame 0 (the generator draws it at x 421-562, y 221-408 at 960x540, plus a margin), as a click on the shirt alone made SAM 2.1 cut the torso only (IoU 0.39)."},
+    {"cmd": "cutout.propagate", "params": {"comp": "$comp.comp", "layer": "$layer.layer", "range": [0, 23], "wait": true}, "as": "half"},
+    {"cmd": "renderQueue.add", "params": {"comp": "$comp.comp", "format": "h264", "encoder": "software", "output": "${run.work}/cutout.mp4"}, "as": "rq"},
+    {"cmd": "renderQueue.render", "params": {"wait": true}, "as": "rendered"},
+    {"cmd": "cutout.propagate", "params": {"comp": "$comp.comp", "layer": "$layer.layer", "wait": true}, "as": "all"},
+    {"checkpoint": "cutout", "render": {"comp": "$comp.comp", "frames": [0, 12, 24, 35, 36, 47]},
+     "why": "1510: the character cut out (Replace Alpha) on both shots; frames 35 / 36 straddle the cut.",
+     "checks": [
+      {"eq": ["$pick.mask.state", "ready"], "name": "the click's mask was decoded"},
+      {"eq": ["$half.total", 24], "name": "the first run covers frames 0-23"},
+      {"eq": ["$half.frames", 24], "name": "the first run made every one of them"},
+      {"eq": ["$rendered.items.0.status", "Done"], "name": "the export ran (its pre-stage propagated the rest)"},
+      {"eq": ["$all.total", 48], "name": "the layer shows 48 source frames"},
+      {"eq": ["$all.frames", 48], "name": "every source frame has its mask"},
+      {"eq": ["$all.passes", 0], "name": "nothing was left for the run after the export"},
+      {"hook": "cutout_iou", "args": {"comp": "$comp.comp", "layer": "$layer.layer", "mean": 0.9, "min": 0.8}},
+      {"hook": "cutout_jf", "args": {"comp": "$comp.comp", "layer": "$layer.layer", "target": 0.95, "clicks": 3},
+       "why": "1560 (handoff ruling 10): J&F >= 0.95 reached with <= 3 scripted clicks (the pick is the first). CPU tier: the plumbing only (the stand-in's masks are the generator's); GPU tier: SAM 2.1."}
+    ]}
+  ]
+}

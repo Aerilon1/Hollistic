@@ -1,0 +1,13 @@
+[package]
+name = "effectcraft-library"
+description = "the built-in Library's content, made by the project itself: deterministic sound-effect synthesis (WAV bytes) and vector sticker presets (plain data; no assets, nothing third-party)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-keyframe = { workspace = true }

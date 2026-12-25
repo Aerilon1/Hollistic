@@ -1,0 +1,47 @@
+[package]
+name = "effectcraft-gpu"
+description = "The GPU compositor (wgpu compute): layer transforms, masks/mattes, the 38 blend modes, motion blur, bit-depth quantisation and GPU effects, with the CPU renderer as the reference"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-time = { workspace = true }
+effectcraft-geom = { workspace = true }
+effectcraft-color = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-raster = { workspace = true }
+effectcraft-effects = { workspace = true }
+effectcraft-render = { workspace = true }
+effectcraft-keyframe = { workspace = true }
+# GPU dense optical flow checks against (and falls back to) the CPU reference.
+effectcraft-flow = { workspace = true }
+wgpu = { workspace = true }
+bytemuck = { workspace = true }
+log = { workspace = true }
+rayon = { workspace = true }
+web-time = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = { workspace = true }
+
+# Hollistic: the NVIDIA card's memory at startup (`memcap`), straight from the driver.
+[target.'cfg(windows)'.dependencies]
+effectcraft-nvcodec = { path = "../../native/nvcodec" }
+
+[dev-dependencies]
+effectcraft-text = { workspace = true }
+# The signature effects' golden PNGs (tests_fx_sig).
+image = { workspace = true }
+# The signature looks are read from the engine's test data (tests_fx_sig_looks).
+serde_json = { workspace = true }
+# Hollistic: Warp Stabilizer analyses for the GPU parity tests (tests/warp_stab.rs).
+effectcraft-track = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.129"
+js-sys = "0.3"

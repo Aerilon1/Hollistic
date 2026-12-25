@@ -1,0 +1,20 @@
+[package]
+name = "effectcraft-audio"
+description = "the audio commands' logic below the engine: the preview loudness meter slot, loudness measurement, Normalize Audio planning, the EQ preset targets and the track / master audio buses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-color = { workspace = true }
+effectcraft-effects = { workspace = true }
+effectcraft-keyframe = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-render = { workspace = true }
+effectcraft-time = { workspace = true }
+serde_json = { workspace = true }
+

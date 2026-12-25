@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "hollistic": {
+      "command": "cargo",
+      "args": ["run", "--quiet", "--profile", "gate", "-p", "effectcraft-cli", "--", "mcp", "--demo"]
+    },
+    "hollistic-app": {
+      "command": "cargo",
+      "args": ["run", "--quiet", "--profile", "gate", "-p", "effectcraft-cli", "--", "mcp", "--bridge", "9877"]
+    }
+  }
+}

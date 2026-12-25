@@ -1,0 +1,7 @@
+asset:        speech_b.wav
+title:        Speech fixture B ("Heat" by H. Doolittle, read by Annie Coleman), seconds 10.6 to 21.4
+author:       Annie Coleman (LibriVox)
+source:       https://archive.org/download/short_poetry_001_librivox/heat_doolittle_ac_64kb.mp3
+license:      Public domain
+added:        2026-10-10 by EffectCraft contributors
+notes:        Decoded and resampled to 16 kHz mono PCM16 by crates/ml/testdata/make_parity.py (FFmpeg through PyAV). LibriVox recordings are in the public domain.

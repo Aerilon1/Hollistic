@@ -1,0 +1,23 @@
+[package]
+name = "effectcraft-nvcodec"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "NVIDIA NVENC / NVDEC through the driver's DLLs, loaded at runtime (no SDK or CUDA toolkit needed). The only crate in this fork with `unsafe`; everything it exposes is safe."
+publish = false
+
+# Its own workspace: the EffectCraft workspace forbids `unsafe` and excludes `native/`.
+[workspace]
+
+[target.'cfg(windows)'.dependencies]
+libloading = "0.8"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"

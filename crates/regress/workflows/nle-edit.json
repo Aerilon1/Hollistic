@@ -1,0 +1,44 @@
+{
+  "about": "CPU tier: an edit made only with what the Edit timeline, the clip menu and the Inspector offer, now that there is no layer timeline. Two generated bars clips (30 fps, 3 s each; 2 s of each, so the dissolve has handles) on V1 of a new 320x180 30 fps sequence; a title over the first with its Position keyframed (two keys); an ellipse mask on the first clip; a dissolve on the cut; an adjustment clip with a Gaussian Blur over the second half of clip 2. The sequence is exported to H.264 (software), the export imported and put on a sequence of its own, and checked against the edit frame for frame (count, size, PSNR of sampled frames). The structure checks read sequence.info and prop.get back.",
+  "tiers": ["cpu"],
+  "media": [
+    {"as": "c0", "generator": "bars_clip", "params": {"n": 0, "fps": 30, "seconds": 3}},
+    {"as": "c1", "generator": "bars_clip", "params": {"n": 1, "fps": 30, "seconds": 3}}
+  ],
+  "steps": [
+    {"cmd": "project.setup", "params": {"name": "NLE edit", "width": 320, "height": 180, "frameRate": 30, "duration": 4, "kind": "sequence"}, "as": "seq", "why": "File > New Project's Project Setup: a sequence"},
+    {"cmd": "file.import", "params": {"paths": ["$c0.first"], "sequence": true, "frameRate": 30}, "as": "v0"},
+    {"cmd": "file.import", "params": {"paths": ["$c1.first"], "sequence": true, "frameRate": 30}, "as": "v1"},
+    {"cmd": "clip.add", "params": {"comp": "$seq.comp", "item": "$v0.items.0", "lane": 0, "time": 0, "in": 0, "out": 2, "mode": "overwrite"}, "as": "k0", "why": "a drop from the Project panel onto V1"},
+    {"cmd": "clip.add", "params": {"comp": "$seq.comp", "item": "$v1.items.0", "lane": 0, "time": 2, "in": 1, "out": 3, "mode": "overwrite"}, "as": "k1"},
+    {"cmd": "clip.addTitle", "params": {"comp": "$seq.comp", "text": "Hello", "time": 0, "duration": 1.5, "size": 40}, "as": "title", "why": "the Edit toolbar's Title"},
+    {"cmd": "prop.addKey", "params": {"comp": "$seq.comp", "layer": "$title.layer", "path": "transform/position", "time": 0, "value": [80, 60]}, "why": "the Inspector's stopwatch, at the playhead"},
+    {"cmd": "prop.addKey", "params": {"comp": "$seq.comp", "layer": "$title.layer", "path": "transform/position", "time": 1, "value": [240, 120]}},
+    {"cmd": "layer.addMask", "params": {"comp": "$seq.comp", "layer": "$k0.layer", "shape": "ellipse"}, "why": "the clip inspector's Mask presets (Ellipse) on the first clip: outside the ellipse the sequence's black shows"},
+    {"cmd": "clip.transition", "params": {"comp": "$seq.comp", "layer": "$k1.layer", "kind": "dissolve", "curve": "linear", "length": 0.5}, "why": "a right-click on the cut: Dissolve"},
+    {"cmd": "clip.addAdjustment", "params": {"comp": "$seq.comp", "time": 3, "duration": 1, "effect": "Gaussian Blur"}, "as": "adj", "why": "the Edit toolbar's Adjustment clip with an effect dropped on it"},
+    {"cmd": "prop.set", "params": {"comp": "$seq.comp", "layer": "$adj.layer", "path": "effects/#1/blurriness", "value": 12}, "why": "Effect Controls"},
+    {"cmd": "sequence.info", "params": {"comp": "$seq.comp"}, "as": "info"},
+    {"cmd": "prop.get", "params": {"comp": "$seq.comp", "layer": "$title.layer", "path": "transform/position"}, "as": "pos"},
+    {"cmd": "prop.get", "params": {"comp": "$seq.comp", "layer": "$k0.layer", "path": "masks/#1/path"}, "as": "mask", "why": "the first clip has its mask"},
+    {"cmd": "prop.get", "params": {"comp": "$seq.comp", "layer": "$adj.layer", "path": "effects/#1/blurriness"}, "as": "blur"},
+    {"checkpoint": "edited", "why": "the title moving from the top left (0 s) to the bottom right (1 s) over the first clip, which shows inside its ellipse mask only; the dissolve on the cut at 2 s; the blur from 3 s.", "render": {"comp": "$seq.comp", "frames": [0, 15, 45, 60, 75, 105]}, "checks": [
+      {"size": [320, 180]},
+      {"frameCount": 120},
+      {"eq": ["$info.clips.len", 4], "name": "two clips, the title and the adjustment clip"},
+      {"eq": ["$pos.keys.len", 2], "name": "the title's Position has two keys"},
+      {"eq": ["$blur.value", 12.0], "name": "the adjustment clip's Gaussian Blur"},
+      {"eq": ["$mask.type", "path"], "name": "the first clip's mask has a path"}
+    ]},
+    {"cmd": "renderQueue.add", "params": {"comp": "$seq.comp", "format": "h264", "encoder": "software", "output": "${run.work}/nle-edit.mp4"}, "as": "q", "why": "Export"},
+    {"cmd": "renderQueue.render", "params": {"wait": true}, "as": "r"},
+    {"cmd": "file.import", "params": {"paths": ["${run.work}/nle-edit.mp4"]}, "as": "mv"},
+    {"cmd": "sequence.fromFootage", "params": {"item": "$mv.items.0"}, "as": "back", "why": "the Project panel's New Sequence From Footage"},
+    {"checkpoint": "exported", "render": {"comp": "$back.comp", "frames": [0, 15, 45, 60, 75, 105]}, "checks": [
+      {"eq": ["$r.items.0.status", "Done"], "name": "render done"},
+      {"size": [320, 180]},
+      {"frameCount": 120},
+      {"hook": "movie", "args": {"comp": "$seq.comp", "movie": "$back.comp", "item": "$mv.items.0", "frames": 120, "minPsnr": 30, "sample": [0, 15, 45, 60, 75, 105]}}
+    ]}
+  ]
+}

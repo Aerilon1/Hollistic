@@ -1,0 +1,19 @@
+[package]
+name = "effectcraft-looks"
+description = "the looks store: look parsing, apply / save maths, caption-theme looks, the user store's format (the engine keeps the built-in file list and the commands)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-time = { workspace = true }
+effectcraft-keyframe = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-effects = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }

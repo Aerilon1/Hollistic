@@ -1,0 +1,7 @@
+asset:        dehalo-fp16.onnx
+title:        synthetic restoration model dehalo-fp16.onnx (seeded random weights)
+author:       EffectCraft contributors
+source:       original work (generated)
+license:      MIT OR Apache-2.0
+added:        2026-10-11 by EffectCraft contributors
+notes:        Two-layer conv nets built with torch and exported to ONNX (opset 17, dynamic height/width) by a one-off script; seeded random weights, no external weights or code.

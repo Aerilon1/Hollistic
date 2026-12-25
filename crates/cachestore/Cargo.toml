@@ -1,0 +1,23 @@
+[package]
+name = "effectcraft-cachestore"
+description = "one disk budget for regenerable AI and audio caches (kinds, content-keyed file store, f16 / u16 helpers, free space)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+# Same version and features as `effectcraft-render`'s disk cache.
+lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
+# float16 payloads (already in the lock file through exr, aibridge and ml).
+half = "2"
+
+# Free disk space (already in the lock file; plan decision D-S5b). It has no wasm32 build.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+fs2 = "0.4"

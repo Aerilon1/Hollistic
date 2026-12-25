@@ -1,0 +1,8 @@
+asset:        effectcraft-macos-512.png
+title:        Hollistic app icon
+author:       Hollistic contributors
+source:       original work
+license:      MIT OR Apache-2.0
+license-file: assets/app-icon/LICENSE.txt
+added:        2026-11-11 by Hollistic contributors
+notes:        A rounded square with a blue-to-violet gradient and a white "H" whose crossbar is a play triangle; drawn from scratch as plain shapes (the SVG is the master), not derived from any other icon.

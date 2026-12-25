@@ -1,0 +1,963 @@
+//! The Settings dialog (After Effects' Preferences): the page list on the left, the page on the
+//! right, OK / Cancel / Previous / Next. Pages are built from the engine's schema
+//! (`effectcraft_engine::prefs::pages`), so the dialog, `prefs.pages` and the docs agree. Edits
+//! apply live; Cancel restores the settings from when the dialog opened, OK saves them.
+//!
+//! Automation ids: `settings.page.<id>`, `settings.<key>` (e.g. `settings.general.undoLevels`),
+//! `settings.button.<label>`, `settings.ok`,
+//! `settings.cancel`, `settings.previous`, `settings.next`, `settings.disk.cacheLimit` (the disk
+//! cache's limit in effect, a label).
+
+use crate::i18n::{tr, tr_args};
+use effectcraft_engine::prefs::{APPEARANCE_MODES, DARK_THEMES, Item, Kind, LIGHT_THEMES, Page, pages};
+use egui::{Color32, RichText, vec2};
+use serde_json::{Value, json};
+
+use crate::a11y;
+use crate::theme::{ThemeKind, Tokens};
+use crate::{Dialog, EffectcraftApp};
+
+// Memory & CPU ▸ Hardware Allowance.
+mod hardware;
+
+/// Open the dialog on a page, remembering the settings for Cancel.
+pub fn open(app: &mut EffectcraftApp, page: &str) {
+    if app.dialog != Some(Dialog::Settings) {
+        app.dialog_state.prefs_snapshot = Some(app.session.prefs.clone());
+    }
+    app.dialog_state.settings_page = page.to_string();
+    app.dialog = Some(Dialog::Settings);
+}
+
+enum Act {
+    Set(String, Value),
+    Run(String, Value),
+    PickFolder(String),
+    PickProject(String),
+}
+
+fn hex(c: [u8; 3]) -> String {
+    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+}
+
+/// sRGB components (0–1) as bytes.
+fn srgb_bytes(c: [f32; 3]) -> [u8; 3] {
+    let col = crate::widgets::srgb32(c);
+    [col.r(), col.g(), col.b()]
+}
+
+fn reg(app: &mut EffectcraftApp, id: &str, r: &egui::Response, label: &str) {
+    app.auto.add(id, r.rect, label);
+}
+
+/// One page's rows.
+fn page_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui, page: &Page, cur: &Value, t: &Tokens, acts: &mut Vec<Act>) {
+    let get = |key: &str| cur.pointer(&format!("/{}", key.replace('.', "/"))).cloned().unwrap_or(Value::Null);
+    let label_w = 250.0;
+    for item in &page.items {
+        match *item {
+            Item::Section(title) => {
+                ui.add_space(6.0);
+                ui.label(RichText::new(tr(title)).font(Tokens::semibold(12.5)).color(t.tab_text_active));
+                ui.separator();
+            }
+            Item::Note(text) => {
+                ui.label(RichText::new(tr(text)).color(t.text_dim));
+            }
+            Item::Button { label, command, params } => {
+                let r = ui.button(tr(label));
+                reg(app, &format!("settings.button.{}", label.trim_end_matches('.')), &r, label);
+                if r.clicked() {
+                    acts.push(Act::Run(command.into(), serde_json::from_str(params).unwrap_or(json!({}))));
+                }
+            }
+            Item::BrowserStorage => browser_storage_ui(app, ui, t, acts),
+            Item::AudioDevices { key } => {
+                let devices: Vec<String> = app.hooks.audio_devices.as_ref().map(|f| f()).unwrap_or_default();
+                let sel = get(key).as_str().unwrap_or("").to_string();
+                ui.horizontal(|ui| {
+                    ui.add_sized(vec2(label_w, 18.0), egui::Label::new(tr("Default Output:")));
+                    let shown = if sel.is_empty() { tr("System Default").to_string() } else { sel.clone() };
+                    let shown_name = shown.clone();
+                    let r = craft_ui::ComboBox::from_id_salt(("settings", key)).selected_text(shown).width(260.0).show_ui(ui, |ui| {
+                        if ui.selectable_label(sel.is_empty(), tr("System Default")).clicked() {
+                            acts.push(Act::Set(key.into(), json!("")));
+                        }
+                        for d in &devices {
+                            if ui.selectable_label(*d == sel, d).clicked() {
+                                acts.push(Act::Set(key.into(), json!(d)));
+                            }
+                        }
+                    });
+                    a11y::combo_box(&r.response, tr("Default Output:").trim_end_matches(':'), &shown_name, true);
+                    reg(app, &format!("settings.{key}"), &r.response, "Default Output");
+                });
+                if devices.is_empty() {
+                    ui.label(RichText::new(tr("No device list from this host; the system default output is used.")).color(t.text_dim));
+                }
+            }
+            // Appearance Mode with the light and dark theme cards (the per-mode themes are
+            // chosen on the cards).
+            Item::Setting { key: "appearance.appearanceMode", .. } => appearance_ui(app, ui, cur, t, acts),
+            Item::Setting { key: "appearance.lightTheme" | "appearance.darkTheme", .. } => {}
+            // The preset, the detected hardware and the four limits together.
+            Item::Setting { key: "hardware.preset", .. } => hardware::ui(app, ui, t, acts),
+            Item::Setting { key, .. } if key.starts_with("hardware.") => {}
+            // Hollistic: bit-depth names stay a setting (old prefs files) but are hidden here.
+            Item::Setting { key: "export.appendBitsToName", .. } => {}
+            Item::Setting { key, label, kind, live } => {
+                let v = get(key);
+                let id = format!("settings.{key}");
+                let tip = (!live).then(|| tr("Stored, but not used by Hollistic yet"));
+                let mut resp: Option<egui::Response> = None;
+                // What the control is set to, for assistive technology.
+                let mut value_text = String::new();
+                match kind {
+                    Kind::Bool => {
+                        let mut b = v.as_bool().unwrap_or(false);
+                        let r = crate::widgets::labelled_checkbox(ui, &mut b, tr(label));
+                        if r.changed() {
+                            acts.push(Act::Set(key.into(), json!(b)));
+                        }
+                        resp = Some(r);
+                    }
+                    _ => {
+                        ui.horizontal(|ui| {
+                            ui.add_sized(vec2(label_w, 18.0), egui::Label::new(format!("{}:", tr(label))).truncate());
+                            let r = match kind {
+                                Kind::Int(lo, hi, unit) => {
+                                    // A dragged value applies on release, and a typed one once
+                                    // entered: UI Scale doesn't resize the interface under the
+                                    // pointer mid-drag or at a typed number's first digit.
+                                    let held = egui::Id::unique(("settings-drag", key));
+                                    let mut x = ui.data(|d| d.get_temp::<i64>(held)).unwrap_or_else(|| v.as_i64().unwrap_or(0));
+                                    let drag = egui::DragValue::new(&mut x).range(lo..=hi).speed(0.25).update_while_editing(false);
+                                    let r = ui.add(crate::widgets::drag_value(drag));
+                                    if !unit.is_empty() {
+                                        ui.label(RichText::new(tr(unit)).color(t.text_dim));
+                                    }
+                                    if r.dragged() {
+                                        ui.data_mut(|d| d.insert_temp(held, x));
+                                    } else if r.changed() || r.drag_stopped() {
+                                        ui.data_mut(|d| d.remove::<i64>(held));
+                                        acts.push(Act::Set(key.into(), json!(x)));
+                                    }
+                                    r
+                                }
+                                Kind::Float(lo, hi, unit) => {
+                                    let mut x = v.as_f64().unwrap_or(0.0);
+                                    let r = ui.add(crate::widgets::drag_value(egui::DragValue::new(&mut x).range(lo..=hi).speed(0.1).max_decimals(3)));
+                                    if !unit.is_empty() {
+                                        ui.label(RichText::new(tr(unit)).color(t.text_dim));
+                                    }
+                                    if r.changed() {
+                                        acts.push(Act::Set(key.into(), json!(x)));
+                                    }
+                                    r
+                                }
+                                Kind::Slider(lo, hi) => {
+                                    let mut x = v.as_f64().unwrap_or(0.0);
+                                    ui.label(RichText::new(tr("Darker")).color(t.text_dim));
+                                    let r = ui.add(egui::Slider::new(&mut x, lo..=hi).show_value(false));
+                                    ui.label(RichText::new(tr("Lighter")).color(t.text_dim));
+                                    if ui.small_button(tr("Default")).clicked() {
+                                        acts.push(Act::Set(key.into(), json!(0.0)));
+                                    }
+                                    if r.changed() {
+                                        acts.push(Act::Set(key.into(), json!(x)));
+                                    }
+                                    r
+                                }
+                                Kind::Choice(opts) => {
+                                    let curv = v.as_str().map_or_else(|| v.to_string(), str::to_string);
+                                    let shown = opts.iter().find(|o| o.1 == curv).map(|o| o.0).unwrap_or(curv.as_str()).to_string();
+                                    value_text = tr(&shown).to_string();
+                                    craft_ui::ComboBox::from_id_salt(("settings", key))
+                                        .selected_text(tr(&shown))
+                                        .width(220.0)
+                                        .show_ui(ui, |ui| {
+                                            for (l, val) in opts {
+                                                if ui.selectable_label(*val == curv, tr(l)).clicked() {
+                                                    acts.push(Act::Set(key.into(), json!(val)));
+                                                }
+                                            }
+                                        })
+                                        .response
+                                }
+                                Kind::Text | Kind::Path => {
+                                    let mut s = v.as_str().unwrap_or("").to_string();
+                                    let r = ui.add(egui::TextEdit::singleline(&mut s).desired_width(if kind == Kind::Path { 230.0 } else { 260.0 }));
+                                    value_text = s.clone();
+                                    if r.changed() {
+                                        acts.push(Act::Set(key.into(), json!(s)));
+                                    }
+                                    if kind == Kind::Path {
+                                        let b = ui.button(tr("Choose..."));
+                                        reg(app, &format!("{id}.choose"), &b, "Choose...");
+                                        if b.clicked() {
+                                            acts.push(if key.ends_with("Path") { Act::PickProject(key.into()) } else { Act::PickFolder(key.into()) });
+                                        }
+                                    }
+                                    r
+                                }
+                                Kind::Color => {
+                                    let c = crate::panels::viewer::hex_rgb(v.as_str().unwrap_or("")).unwrap_or([128, 128, 128]);
+                                    let mut f = c.map(|v| v as f32 / 255.0);
+                                    let r = crate::widgets::srgb_color_button(ui, &mut f);
+                                    let rgb = if r.changed() { srgb_bytes(f) } else { c };
+                                    value_text = hex(rgb);
+                                    ui.label(RichText::new(hex(rgb)).monospace().color(t.text_dim));
+                                    if rgb != c {
+                                        acts.push(Act::Set(key.into(), json!(hex(rgb))));
+                                    }
+                                    r
+                                }
+                                // Checkboxes are drawn above; nothing to edit here.
+                                Kind::Bool => ui.label(""),
+                            };
+                            resp = Some(r);
+                        });
+                    }
+                }
+                if let Some(r) = &resp {
+                    // The field's label is drawn beside it, not on it: give the control its name.
+                    let name = tr(label);
+                    match kind {
+                        Kind::Bool => {}
+                        Kind::Choice(_) => a11y::combo_box(r, name, &value_text, true),
+                        Kind::Text | Kind::Path => a11y::text_input(r, name, &value_text),
+                        Kind::Color => a11y::name_value(r, name, &value_text),
+                        _ => a11y::name(r, name),
+                    }
+                }
+                if let Some(r) = resp {
+                    let r = match tip {
+                        Some(tip) => r.on_hover_text(tip),
+                        None => r,
+                    };
+                    reg(app, &id, &r, label);
+                }
+                if key == "disk.diskCacheMaxGb" {
+                    disk_cache_limit_ui(app, ui, t);
+                }
+            }
+        }
+    }
+}
+
+/// Settings ▸ Disk, under Maximum Disk Cache Size: the limit in effect, and why it is lower when
+/// free disk space holds the cache below the setting (it never fills the disk). Automation id
+/// `settings.disk.cacheLimit`, labelled `limitMb=… maxMb=… reserveMb=… spaceLimited=… writes=…`
+/// (machine-readable, the same in every interface language). Nothing without an open disk cache.
+/// The maximum is the one applied: an edit applies at once (a dragged value on release).
+fn disk_cache_limit_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui, t: &Tokens) {
+    let Some(dc) = app.session.disk_cache.clone() else { return };
+    // (atomic reads: drawn every frame)
+    let (max, limit, reserve, writes) = (dc.max_bytes(), dc.limit_bytes(), dc.reserve_bytes(), dc.accepts_writes());
+    let lines = disk_cache_limit_lines(max, limit, reserve, writes);
+    let color = if limit < max { t.warning } else { t.text_dim };
+    let r = ui
+        .vertical(|ui| {
+            for line in &lines {
+                ui.label(RichText::new(line).color(color));
+            }
+        })
+        .response;
+    let label =
+        format!("limitMb={} maxMb={} reserveMb={} spaceLimited={} writes={writes}", limit.min(max) >> 20, max >> 20, reserve.unwrap_or(0) >> 20, limit < max);
+    app.auto.add("settings.disk.cacheLimit", r.rect, &label);
+}
+
+/// The lines [`disk_cache_limit_ui`] shows for a disk cache of `max` bytes (Maximum Disk Cache
+/// Size) whose limit in effect is `limit` bytes, leaving `reserve` bytes of its disk free (when
+/// known), and taking frame and layer writes (`writes`, [`DiskCache::accepts_writes`]).
+///
+/// [`DiskCache::accepts_writes`]: effectcraft_engine::render::disk_cache::DiskCache::accepts_writes
+pub(crate) fn disk_cache_limit_lines(max: u64, limit: u64, reserve: Option<u64>, writes: bool) -> Vec<String> {
+    use effectcraft_engine::render::disk_cache::{MAX_DISK_RESERVE, MIN_DISK_RESERVE};
+    const GB: f64 = (1u64 << 30) as f64;
+    let mut lines = vec![tr_args("Disk cache limit in effect: {} MB", &[&(limit.min(max) >> 20)])];
+    if limit < max {
+        lines.push(match reserve {
+            Some(r) => tr_args("Limited by free disk space: Hollistic keeps {} GB of this disk free.", &[&format!("{:.1}", r as f64 / GB)]),
+            None => tr_args(
+                "Limited by free disk space: Hollistic keeps 5% of the disk free (at least {} GB, at most {} GB).",
+                &[&(MIN_DISK_RESERVE >> 30), &(MAX_DISK_RESERVE >> 30)],
+            ),
+        });
+    }
+    if !writes {
+        lines.push(tr("No room left: nothing is written to the disk cache until disk space is freed.").to_string());
+    }
+    lines
+}
+
+/// A small EffectCraft window painted with theme `kind`'s tokens: the Tools bar, the Project
+/// panel, the Composition panel, the Preview and Properties column and the Timeline with its
+/// layer bars.
+fn theme_preview(ui: &mut egui::Ui, kind: ThemeKind, width: f32) {
+    use egui::{Rect, pos2};
+    let p = Tokens::for_kind(kind);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 118.0), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 3.0, p.app_bg);
+    let bar = Rect::from_min_size(rect.min, vec2(rect.width(), 13.0));
+    painter.rect_filled(bar, 0.0, p.header_bg);
+    // The brand mark, the tools (the Selection tool is active) and the Discord pill.
+    painter.rect_filled(Rect::from_min_size(bar.min + vec2(4.0, 3.0), vec2(7.0, 7.0)), 2.0, p.accent);
+    for i in 0..7 {
+        let c = if i == 0 { p.accent } else { p.icon };
+        painter.rect_filled(Rect::from_min_size(bar.min + vec2(16.0 + i as f32 * 8.0, 4.0), vec2(5.0, 5.0)), 1.0, c);
+    }
+    painter.rect_filled(
+        Rect::from_min_max(pos2(bar.right() - 22.0, bar.top() + 3.0), pos2(bar.right() - 4.0, bar.bottom() - 3.0)),
+        3.5,
+        egui::Color32::from_rgb(0x58, 0x65, 0xf2),
+    );
+    let gap = 2.0;
+    let body = Rect::from_min_max(pos2(rect.left() + gap, bar.bottom() + gap), pos2(rect.right() - gap, rect.bottom() - gap));
+    let right_w = (body.width() * 0.22).round();
+    let timeline_h = (body.height() * 0.42).round();
+    let left_w = (body.width() * 0.2).round();
+    let upper = Rect::from_min_max(body.min, pos2(body.right() - right_w - gap, body.bottom() - timeline_h - gap));
+    let panel = |r: Rect, title_w: f32| {
+        painter.rect_filled(r, 2.0, p.panel_bg);
+        painter.rect_filled(Rect::from_min_size(r.min + vec2(4.0, 3.0), vec2(title_w, 2.0)), 1.0, p.tab_text_active);
+    };
+    // Project panel: rows with label swatches.
+    let project = Rect::from_min_max(upper.min, pos2(upper.left() + left_w, upper.bottom()));
+    panel(project, 14.0);
+    for (i, label) in [5usize, 5, 2, 2].into_iter().enumerate() {
+        let y = project.top() + 10.0 + i as f32 * 6.0;
+        painter.rect_filled(Rect::from_min_size(pos2(project.left() + 4.0, y), vec2(3.0, 3.0)), 0.5, p.labels.get(label).copied().unwrap_or(p.icon));
+        painter.rect_filled(Rect::from_min_size(pos2(project.left() + 9.0, y + 0.5), vec2(project.width() * 0.45, 2.0)), 1.0, p.text_dim);
+    }
+    // Composition panel: the pasteboard and the comp frame with a title.
+    let comp = Rect::from_min_max(pos2(project.right() + gap, upper.top()), upper.max);
+    panel(comp, 22.0);
+    let paste = Rect::from_min_max(comp.min + vec2(2.0, 8.0), comp.max - vec2(2.0, 2.0));
+    painter.rect_filled(paste, 0.0, p.pasteboard);
+    let frame_h = (paste.height() - 6.0).max(4.0);
+    let frame = Rect::from_center_size(paste.center(), vec2((frame_h * 16.0 / 9.0).min(paste.width() - 6.0), frame_h));
+    painter.rect_filled(frame, 0.0, egui::Color32::from_rgb(0x14, 0x1c, 0x4a));
+    painter.circle_stroke(frame.center(), frame.height() * 0.36, egui::Stroke::new(0.8, egui::Color32::from_rgb(0x4a, 0x7c, 0xe8)));
+    painter.rect_filled(Rect::from_center_size(frame.center(), vec2(frame.width() * 0.5, 2.5)), 1.0, egui::Color32::WHITE);
+    // Preview and Properties.
+    let column = Rect::from_min_max(pos2(body.right() - right_w, body.top()), body.max);
+    let preview = Rect::from_min_max(column.min, pos2(column.right(), column.top() + column.height() * 0.3));
+    panel(preview, 12.0);
+    painter.rect_filled(Rect::from_min_size(preview.left_bottom() + vec2(4.0, -5.0), vec2(preview.width() * 0.25, 1.5)), 0.5, p.cache_green);
+    let props = Rect::from_min_max(pos2(column.left(), preview.bottom() + gap), column.max);
+    panel(props, 18.0);
+    for i in 0..5 {
+        let y = props.top() + 10.0 + i as f32 * 6.0;
+        painter.rect_filled(Rect::from_min_size(pos2(props.left() + 4.0, y), vec2(props.width() * 0.35, 2.0)), 1.0, p.text_dim);
+        painter.rect_filled(Rect::from_min_size(pos2(props.left() + props.width() * 0.55, y), vec2(props.width() * 0.25, 2.0)), 1.0, p.hot_text);
+    }
+    // Timeline: the layer list and the time graph, with coloured layer bars and the time marker.
+    let timeline = Rect::from_min_max(pos2(body.left(), upper.bottom() + gap), pos2(upper.right(), body.bottom()));
+    panel(timeline, 18.0);
+    painter.rect_filled(Rect::from_min_size(timeline.min + vec2(4.0, 8.0), vec2(14.0, 3.0)), 1.0, p.timecode);
+    let graph = Rect::from_min_max(pos2(timeline.left() + timeline.width() * 0.38, timeline.top() + 8.0), timeline.max - vec2(2.0, 2.0));
+    painter.rect_filled(graph, 0.0, p.tl_bg);
+    painter.rect_filled(Rect::from_min_size(graph.min, vec2(graph.width(), 4.0)), 0.0, p.tl_ruler_bg);
+    for (i, label) in [1usize, 1, 8, 8, 1].into_iter().enumerate() {
+        let y = graph.top() + 7.0 + i as f32 * 5.5;
+        if y + 3.5 > graph.bottom() {
+            break;
+        }
+        let swatch = p.labels.get(label).copied().unwrap_or(p.icon);
+        let row_l = timeline.left() + 4.0;
+        if i == 1 {
+            painter.rect_filled(Rect::from_min_max(pos2(timeline.left(), y - 1.0), pos2(graph.left(), y + 4.5)), 0.0, p.row_selected);
+        }
+        painter.rect_filled(Rect::from_min_size(pos2(row_l, y), vec2(3.0, 3.0)), 0.5, swatch);
+        painter.rect_filled(Rect::from_min_size(pos2(row_l + 6.0, y + 0.5), vec2(graph.left() - row_l - 14.0, 2.0)), 1.0, p.text_dim);
+        let bar = Rect::from_min_max(pos2(graph.left() + 1.0, y), pos2(graph.right() - 1.0, y + 3.5));
+        painter.rect_filled(bar, 1.0, swatch.gamma_multiply(0.8));
+    }
+    let cti = graph.left() + graph.width() * 0.3;
+    painter.line_segment([pos2(cti, graph.top()), pos2(cti, graph.bottom())], egui::Stroke::new(1.0, p.cti));
+}
+
+/// What [`theme_card`] shows: the setting `key`, the translated `title`, whether the family is
+/// `active`, the `cur`rent theme and the `options` (value, label) to pick from.
+struct ThemeFamily<'a> {
+    key: &'a str,
+    title: &'a str,
+    active: bool,
+    cur: &'a str,
+    options: &'a [(&'a str, &'a str)],
+}
+
+/// One theme family's card: its (translated) name, Active when the appearance shows it now, a preview of the
+/// chosen theme and a radio button per theme.
+fn theme_card(app: &mut EffectcraftApp, ui: &mut egui::Ui, t: &Tokens, fam: ThemeFamily, acts: &mut Vec<Act>) {
+    let ThemeFamily { key, title, active, cur, options } = fam;
+    egui::Frame::new()
+        .fill(t.field_bg)
+        .stroke(egui::Stroke::new(1.0, if active { t.accent } else { t.field_border }))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(title).font(Tokens::semibold(12.5)).color(t.text));
+                if active {
+                    ui.label(RichText::new(tr("Active")).color(t.accent).small());
+                }
+            });
+            ui.add_space(4.0);
+            let kind = ThemeKind::from_name(cur).unwrap_or(if key.ends_with("lightTheme") { ThemeKind::Light } else { ThemeKind::Dark });
+            theme_preview(ui, kind, ui.available_width());
+            ui.add_space(4.0);
+            for (label, value) in options {
+                let row = egui::Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 24.0));
+                let hovered = ui.ctx().pointer_hover_pos().is_some_and(|p| row.contains(p));
+                ui.horizontal(|ui| {
+                    let r = ui.radio(cur == *value, tr(label));
+                    reg(app, &format!("settings.{key}.{value}"), &r, label);
+                    if r.clicked() && cur != *value {
+                        acts.push(Act::Set(key.into(), json!(value)));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let mut favorites = app.session.prefs.appearance.favorite_themes.clone();
+                        let favorite = favorites.iter().any(|id| id == value);
+                        let tip = tr(if favorite { "Remove from favorites" } else { "Add to favorites" });
+                        let r = ui.add_visible(favorite || hovered, egui::Button::new("").min_size(vec2(24.0, 24.0)).frame(false)).on_hover_text(tip);
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}: {}", tip, tr(label))));
+                        reg(app, &format!("settings.appearance.favoriteThemes.{value}"), &r, tip);
+                        if favorite || hovered {
+                            crate::icons::paint(
+                                ui.painter(),
+                                r.rect.shrink(4.0),
+                                if favorite { crate::icons::Icon::StarFilled } else { crate::icons::Icon::Star },
+                                if favorite { t.accent } else { t.text_dim },
+                            );
+                        }
+                        if r.clicked() {
+                            if favorite {
+                                favorites.retain(|id| id != value);
+                            } else {
+                                favorites.push((*value).into());
+                            }
+                            acts.push(Act::Set("appearance.favoriteThemes".into(), json!(favorites)));
+                        }
+                    });
+                });
+            }
+        });
+}
+
+/// Settings ▸ Appearance: Appearance Mode (Sync with System, Dark, Light) above the light and dark
+/// theme cards.
+fn appearance_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui, cur: &Value, t: &Tokens, acts: &mut Vec<Act>) {
+    let get = |key: &str| cur.pointer(&format!("/appearance/{key}")).and_then(Value::as_str).unwrap_or_default().to_string();
+    let (mode, light, dark) = (get("appearanceMode"), get("lightTheme"), get("darkTheme"));
+    ui.horizontal(|ui| {
+        ui.add_sized(vec2(250.0, 18.0), egui::Label::new(format!("{}:", tr("Appearance Mode"))).truncate());
+        let shown = APPEARANCE_MODES.iter().find(|(_, v)| *v == mode).map_or(mode.as_str(), |(l, _)| *l);
+        let r = craft_ui::ComboBox::from_id_salt(("settings", "appearance.appearanceMode"))
+            .selected_text(tr(shown))
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                for (l, v) in APPEARANCE_MODES {
+                    if ui.selectable_label(*v == mode, tr(l)).clicked() {
+                        acts.push(Act::Set("appearance.appearanceMode".into(), json!(v)));
+                    }
+                }
+            })
+            .response;
+        a11y::combo_box(&r, tr("Appearance Mode"), tr(shown), true);
+        reg(app, "settings.appearance.appearanceMode", &r, "Appearance Mode");
+    });
+    ui.add_space(6.0);
+    let system_light = app.system_light(ui.ctx());
+    let light_active = mode == "light" || (mode == "auto" && system_light == Some(true));
+    ui.columns(2, |cols| {
+        let [l, d] = cols else { return };
+        theme_card(
+            app,
+            l,
+            t,
+            ThemeFamily { key: "appearance.lightTheme", title: tr("Light Theme"), active: light_active, cur: &light, options: LIGHT_THEMES },
+            acts,
+        );
+        theme_card(
+            app,
+            d,
+            t,
+            ThemeFamily { key: "appearance.darkTheme", title: tr("Dark Theme"), active: !light_active, cur: &dark, options: DARK_THEMES },
+            acts,
+        );
+    });
+    ui.add_space(6.0);
+}
+
+/// Bytes as "12.3 MB".
+pub fn human_bytes(b: u64) -> String {
+    let units = ["bytes", "KB", "MB", "GB", "TB"];
+    let mut v = b as f64;
+    let mut u = 0;
+    while v >= 1000.0 && u + 1 < units.len() {
+        v /= 1000.0;
+        u += 1;
+    }
+    if u == 0 { format!("{b} bytes") } else { format!("{v:.1} {}", units[u]) }
+}
+
+/// Settings ▸ Disk ▸ Browser Storage (the web app's storage manager, `storage.*`): where the
+/// data lives, the origin's usage and quota, persistent storage, and Clear buttons.
+fn browser_storage_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui, t: &Tokens, acts: &mut Vec<Act>) {
+    let Some(host) = app.session.storage.clone() else { return };
+    let info = host.info();
+    let u = |v: &Value| v.as_u64().unwrap_or(0);
+    ui.add_space(6.0);
+    ui.label(RichText::new(tr("Browser Storage")).font(Tokens::semibold(12.5)).color(t.tab_text_active));
+    ui.separator();
+    let backend = match info["backend"].as_str().unwrap_or("") {
+        "opfs" => "Origin Private File System",
+        "indexeddb" => "IndexedDB",
+        "memory" => "Memory only: nothing is kept after a reload",
+        "" => "Unknown",
+        other => other,
+    };
+    let r = ui.label(tr_args("Stored in: {}", &[&backend]));
+    reg(app, "settings.storage.backend", &r, backend);
+    let (usage, quota) = (u(&info["usage"]), u(&info["quota"]));
+    let frac = if quota > 0 { usage as f32 / quota as f32 } else { 0.0 };
+    let text = if quota > 0 { format!("{} of {} used ({:.1} %)", human_bytes(usage), human_bytes(quota), frac * 100.0) } else { "Usage unknown".into() };
+    let r = ui
+        .horizontal(|ui| {
+            ui.add(egui::ProgressBar::new(frac.clamp(0.0, 1.0)).desired_width(220.0).desired_height(8.0));
+            ui.label(&text);
+        })
+        .response;
+    reg(app, "settings.storage.usage", &r, &text);
+    let f = &info["files"];
+    let row = |what: &str, k: &str| format!("{what}: {} ({})", u(&f[k]["count"]), human_bytes(u(&f[k]["bytes"])));
+    ui.label(
+        RichText::new(format!("{} · {} · {}", row(tr("Projects"), "projects"), row(tr("Imported media"), "media"), row(tr("Auto-saves"), "autoSaves")))
+            .color(t.text_dim),
+    );
+    let d = &info["diskCache"];
+    let dc = if d["enabled"].as_bool().unwrap_or(false) {
+        format!(
+            "Disk cache: {} frames, {} of {} (hits {}, misses {})",
+            u(&d["entries"]),
+            human_bytes(u(&d["bytes"])),
+            human_bytes(u(&d["maxBytes"])),
+            u(&d["hits"]),
+            u(&d["misses"])
+        )
+    } else {
+        "Disk cache: off".into()
+    };
+    let r = ui.label(RichText::new(&dc).color(t.text_dim));
+    reg(app, "settings.storage.diskCache", &r, &dc);
+    ui.horizontal(|ui| {
+        let persisted = info["persisted"].as_bool().unwrap_or(false);
+        let state = if persisted { "Persistent storage: granted" } else { "Persistent storage: not granted (the browser may clear it when space runs low)" };
+        ui.label(state);
+        if !persisted {
+            let r = ui.button(tr("Request Persistent Storage"));
+            reg(app, "settings.storage.persist", &r, "Request Persistent Storage");
+            if r.clicked() {
+                acts.push(Act::Run("storage.persist".into(), json!({})));
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        for (what, label) in
+            [("diskCache", "Clear Disk Cache"), ("media", "Clear Imported Media"), ("autoSaves", "Clear Auto-Saves"), ("projects", "Clear Saved Projects")]
+        {
+            let r = ui.button(label);
+            reg(app, &format!("settings.storage.clear.{what}"), &r, label);
+            if r.clicked() {
+                acts.push(Act::Run("storage.clear".into(), json!({"what": what})));
+            }
+        }
+    });
+    // The numbers refresh in the background.
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+}
+
+/// Draw the Settings dialog, including its translated page list and the selected page's controls.
+pub fn show(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
+    let all = pages();
+    let mut page = app.dialog_state.settings_page.clone();
+    if !all.iter().any(|p| p.id == page) {
+        page = "general".into();
+    }
+    let idx = all.iter().position(|p| p.id == page).unwrap_or(0);
+    let cur = serde_json::to_value(&app.session.prefs).unwrap_or_default();
+    let mut acts: Vec<Act> = vec![];
+    let (mut ok, mut cancel) = (false, false);
+    super::dialogs::modal_fit(ctx, "Settings", vec2(820.0, 600.0), t, |ui, height| {
+        // The buttons go first and the pages get the height they leave: at a high UI Scale the
+        // pages scroll and the buttons stay in view.
+        let (mut body, body_h) = super::dialogs::above_footer(ui, height, |foot| {
+            foot.horizontal(|ui| {
+                let r = ui.add_enabled(idx > 0, egui::Button::new(tr("Previous")));
+                app.auto.add("settings.previous", r.rect, "Previous");
+                if r.clicked() {
+                    page = all[idx - 1].id.to_string();
+                }
+                let r = ui.add_enabled(idx + 1 < all.len(), egui::Button::new(tr("Next")));
+                app.auto.add("settings.next", r.rect, "Next");
+                if r.clicked() {
+                    page = all[idx + 1].id.to_string();
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let r = ui.add(egui::Button::new(RichText::new(tr("   OK   ")).color(Color32::WHITE)).fill(t.accent));
+                    app.auto.add("settings.ok", r.rect, "OK");
+                    ok |= r.clicked();
+                    let r = ui.button(tr("Cancel"));
+                    app.auto.add("settings.cancel", r.rect, "Cancel");
+                    cancel |= r.clicked();
+                });
+            });
+            foot.separator();
+        });
+        {
+            let ui = &mut body;
+            // Page list (left, like After Effects).
+            let widest_page = all
+                .iter()
+                .map(|p| ui.painter().layout_no_wrap(crate::i18n::settings_page_title(p.title).to_owned(), Tokens::ui(12.5), t.text).size().x)
+                .fold(0.0_f32, f32::max);
+            let page_width = (widest_page + 20.0).max(176.0).min((ui.available_width() * 0.42).min(300.0));
+            ui.vertical(|ui| {
+                ui.set_width(page_width + 4.0);
+                egui::ScrollArea::vertical().id_salt("settings-pages").max_height(body_h).auto_shrink([false, false]).show(ui, |ui| {
+                    // One Tab stop for the list (the open page); Up / Down / Home / End move
+                    // between the pages and the focus goes with them.
+                    // The rows touch, so the pointer never falls between two of them.
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let ctx = ui.ctx().clone();
+                    let page_item = |id: &str| egui::Id::unique(("settings-page", id.to_string()));
+                    let on_list = all.iter().any(|q| ctx.memory(|m| m.has_focus(page_item(q.id))));
+                    // Hollistic: rows as tall as fit every page in the list's height (down to 18
+                    // points), so the last pages aren't hidden below the fold on a
+                    // 768-pixel-high screen; past that, the list scrolls.
+                    let row_h = (body_h / all.len().max(1) as f32).floor().clamp(18.0, 24.0);
+                    for (n, p) in all.iter().enumerate() {
+                        let sel = page == p.id;
+                        let r = ui.allocate_space(vec2(page_width, row_h)).1;
+                        let resp = ui.interact(r, page_item(p.id), if sel { egui::Sense::click() } else { egui::Sense::CLICK });
+                        a11y::list_item(&resp, crate::i18n::settings_page_title(p.title), sel, n + 1, all.len());
+                        if a11y::take_pending_focus(&ctx, "settings", resp.id) {
+                            resp.request_focus();
+                            resp.scroll_to_me(None);
+                        }
+                        if sel {
+                            ui.painter().rect_filled(r, 3.0, t.accent);
+                        } else if resp.hovered() {
+                            ui.painter().rect_filled(r, 3.0, t.hover);
+                        }
+                        crate::widgets::text_fit(
+                            ui.painter(),
+                            r.left_center() + vec2(10.0, 0.0),
+                            egui::Align2::LEFT_CENTER,
+                            crate::i18n::settings_page_title(p.title),
+                            Tokens::ui(12.5),
+                            (page_width - 20.0).max(0.0),
+                            if sel { Color32::WHITE } else { t.text },
+                        );
+                        if resp.has_focus() {
+                            ui.painter().rect_stroke(r.shrink(1.0), 3.0, egui::Stroke::new(2.0, t.text), egui::StrokeKind::Inside);
+                        }
+                        app.auto.add(&format!("settings.page.{}", p.id), r, p.title);
+                        if resp.on_hover_text(crate::i18n::settings_page_title(p.title)).clicked() {
+                            page = p.id.to_string();
+                        }
+                    }
+                    if on_list {
+                        let at = all.iter().position(|q| q.id == page).unwrap_or(0);
+                        let last = all.len().saturating_sub(1);
+                        let mut to = at;
+                        for key in ctx.input(|i| {
+                            i.events
+                                .iter()
+                                .filter_map(|e| match e {
+                                    egui::Event::Key { key, pressed: true, modifiers, .. } if !modifiers.any() => Some(*key),
+                                    _ => None,
+                                })
+                                .collect::<Vec<_>>()
+                        }) {
+                            to = match key {
+                                egui::Key::ArrowDown => to.saturating_add(1).min(last),
+                                egui::Key::ArrowUp => to.saturating_sub(1),
+                                egui::Key::Home => 0,
+                                egui::Key::End => last,
+                                _ => to,
+                            };
+                        }
+                        if to != at
+                            && let Some(q) = all.get(to)
+                        {
+                            page = q.id.to_string();
+                            a11y::focus_next_pass(&ctx, "settings", page_item(q.id));
+                        }
+                        // The arrows are the list's, not egui's spatial focus moves.
+                        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+                    }
+                });
+            });
+            ui.separator();
+            ui.vertical(|ui| {
+                // The rest of the dialog's width: a fixed width ran past it, so the whole
+                // dialog scrolled sideways a little.
+                ui.set_width(ui.available_width());
+                let p = &all[idx];
+                ui.label(RichText::new(crate::i18n::settings_page_title(p.title)).font(Tokens::semibold(14.0)).color(t.tab_text_active));
+                ui.add_space(6.0);
+                egui::ScrollArea::vertical().max_height((body_h - 30.0).max(0.0)).auto_shrink([false, false]).show(ui, |ui| {
+                    page_ui(app, ui, p, &cur, t, &mut acts);
+                });
+            });
+        }
+    });
+    app.dialog_state.settings_page = page;
+    for a in acts {
+        match a {
+            Act::Set(k, v) => {
+                if let Err(e) = app.session.prefs.set(&k, v) {
+                    app.ui.status = e;
+                }
+                app.session.prefs_changed();
+            }
+            Act::Run(cmd, params) => {
+                let before = cmd.starts_with("prefs.").then(|| app.session.prefs.clone());
+                if let Err(e) = crate::menus::invoke(app, ctx, &cmd, params) {
+                    app.ui.status = e;
+                }
+                // Buttons such as Reset Settings change the baseline Cancel returns to, but only
+                // in what they changed: edits made earlier in the dialog still cancel.
+                if let (Some(before), Some(snap)) = (before, app.dialog_state.prefs_snapshot.as_ref()) {
+                    app.dialog_state.prefs_snapshot = Some(merge_pref_changes(snap, &before, &app.session.prefs));
+                }
+                if app.dialog != Some(Dialog::Settings) && app.dialog != Some(Dialog::Info) {
+                    app.dialog = Some(Dialog::Settings);
+                }
+            }
+            Act::PickFolder(k) => {
+                if let Some(f) = app.hooks.pick_folder.as_ref().and_then(|f| f()) {
+                    let _ = app.session.prefs.set(&k, json!(f));
+                    app.session.prefs_changed();
+                }
+            }
+            Act::PickProject(k) => {
+                if let Some(f) = app.hooks.pick_open_project.as_ref().and_then(|f| f()) {
+                    let _ = app.session.prefs.set(&k, json!(f));
+                    app.session.prefs_changed();
+                }
+            }
+        }
+    }
+    if cancel {
+        if let Some(p) = app.dialog_state.prefs_snapshot.take() {
+            app.session.prefs = p;
+            app.session.prefs_changed();
+            // A Reset button saved the settings with this dialog's unconfirmed edits in them:
+            // write what Cancel returned to.
+            app.session.save_prefs();
+        }
+        app.dialog = None;
+    } else if ok {
+        app.dialog_state.prefs_snapshot = None;
+        app.session.save_prefs();
+        app.dialog = None;
+    }
+}
+
+/// `snapshot` with every setting that went from `before` to `after` (a Reset button's
+/// work) taken from `after`; settings the button didn't touch keep the snapshot's value.
+pub(crate) fn merge_pref_changes(
+    snapshot: &effectcraft_engine::prefs::Prefs,
+    before: &effectcraft_engine::prefs::Prefs,
+    after: &effectcraft_engine::prefs::Prefs,
+) -> effectcraft_engine::prefs::Prefs {
+    fn merge(snap: &mut serde_json::Value, before: &serde_json::Value, after: &serde_json::Value) {
+        match (snap, before, after) {
+            (serde_json::Value::Object(s), serde_json::Value::Object(b), serde_json::Value::Object(a)) => {
+                for (k, av) in a {
+                    match (s.get_mut(k), b.get(k)) {
+                        (Some(sv), Some(bv)) => merge(sv, bv, av),
+                        _ if b.get(k) != Some(av) => {
+                            s.insert(k.clone(), av.clone());
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            (snap, before, after) => {
+                if before != after {
+                    *snap = after.clone();
+                }
+            }
+        }
+    }
+    let (Ok(mut snap), Ok(b), Ok(a)) = (serde_json::to_value(snapshot), serde_json::to_value(before), serde_json::to_value(after)) else {
+        return after.clone();
+    };
+    merge(&mut snap, &b, &a);
+    serde_json::from_value(snap).unwrap_or_else(|_| after.clone())
+}
+
+#[cfg(test)]
+mod merge_pref_tests {
+    use super::merge_pref_changes;
+    use effectcraft_engine::prefs::Prefs;
+    use serde_json::json;
+
+    /// A Reset button inside Settings kept the unconfirmed edits made
+    /// before it when Cancel was pressed.
+    #[test]
+    fn a_reset_keeps_earlier_edits_cancellable() {
+        let snapshot = Prefs::default();
+        let mut edited = snapshot.clone();
+        let keys = ["general.undoLevels", "labels.0.color"];
+        let undo = edited.get(keys[0]).unwrap();
+        edited.set(keys[0], json!(undo.as_u64().unwrap_or(32) + 7)).unwrap();
+        edited.set(keys[1], json!("#123456")).unwrap();
+        // Labels ▸ Reset puts the label colour back, leaving the undo levels edit alone.
+        let mut after = edited.clone();
+        after.reset(Some("labels")).unwrap();
+        let merged = merge_pref_changes(&snapshot, &edited, &after);
+        assert_eq!(merged.get(keys[0]), snapshot.get(keys[0]), "the earlier edit still cancels");
+        assert_eq!(merged.get(keys[1]), after.get(keys[1]), "the reset's own work stays");
+        assert_ne!(after.get(keys[1]), edited.get(keys[1]), "the reset did change the label");
+    }
+}
+
+/// Crash recovery: the previous session didn't exit cleanly; offer its latest auto-save.
+pub fn recovery(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
+    let Some(r) = app.recovery.clone() else {
+        app.dialog = None;
+        return;
+    };
+    let mut choice: Option<&str> = None;
+    super::dialogs::modal(ctx, "Recover Project", vec2(560.0, 230.0), t, |ui| {
+        ui.label(tr("Hollistic didn't quit normally last time."));
+        ui.add_space(6.0);
+        if let Some(p) = &r.project {
+            ui.label(tr_args("Project: {}", &[&p]));
+        }
+        if let Some(a) = &r.autosave {
+            let when = std::fs::metadata(a).and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).map(|d| {
+                let m = d.as_secs() / 60;
+                if m < 1 {
+                    "less than a minute ago".to_string()
+                } else if m < 120 {
+                    tr_args("{} minutes ago", &[&m])
+                } else {
+                    tr_args("{} hours ago", &[&(m / 60)])
+                }
+            });
+            ui.label(tr_args("Latest auto-save: {}", &[&a]));
+            if let Some(w) = when {
+                ui.label(RichText::new(tr_args("Saved {}", &[&w])).color(t.text_dim));
+            }
+        }
+        ui.add_space(14.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let b = ui.add(egui::Button::new(RichText::new(tr(" Open Auto-Save ")).color(Color32::WHITE)).fill(t.accent));
+            app.auto.add("recovery.openAutoSave", b.rect, "Open Auto-Save");
+            if b.clicked() {
+                choice = Some("autosave");
+            }
+            if r.project.is_some() {
+                let b = ui.button(tr("Open Last Saved Project"));
+                app.auto.add("recovery.openProject", b.rect, "Open Last Saved Project");
+                if b.clicked() {
+                    choice = Some("project");
+                }
+            }
+            let b = ui.button(tr("Don't Recover"));
+            app.auto.add("recovery.dismiss", b.rect, "Don't Recover");
+            if b.clicked() {
+                choice = Some("none");
+            }
+        });
+    });
+    if choice.is_none() && super::dialogs::ui_enter(ctx) {
+        choice = Some("autosave");
+    }
+    let Some(c) = choice else { return };
+    app.dialog = None;
+    app.recovery = None;
+    let path = match c {
+        "autosave" => r.autosave,
+        "project" => r.project,
+        _ => None,
+    };
+    if let Some(p) = path
+        && let Err(e) = crate::menus::invoke(app, ctx, "file.open", json!({"path": p}))
+    {
+        app.ui.status = e;
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    /// Settings ▸ Disk shows the disk cache's limit in effect under Maximum Disk Cache Size, and
+    /// says when free disk space holds it lower (a 20 GB cache held at 0 showed nothing).
+    #[test]
+    fn the_disk_page_shows_the_limit_free_space_allows() {
+        use effectcraft_engine::render::disk_cache::DiskCache;
+        const GB: u64 = 1 << 30;
+        let dir = std::env::temp_dir().join(format!("ec-settings-disk-limit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut app = EffectcraftApp::new(effectcraft_engine::Session::default());
+        let dc = DiskCache::open(&dir, 20 * GB).unwrap();
+        app.session.disk_cache = Some(dc.clone());
+        let page = pages().into_iter().find(|p| p.id == "disk").unwrap();
+        let shown = |app: &mut EffectcraftApp| {
+            // (one frame's elements: `find` returns the first match)
+            app.auto = Default::default();
+            let ctx = egui::Context::default();
+            let (tokens, cur) = (app.tokens, serde_json::to_value(&app.session.prefs).unwrap());
+            let mut actions = vec![];
+            let mut output = ctx
+                .run_ui(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 1200.0))), ..Default::default() }, |ui| {
+                    page_ui(app, ui, &page, &cur, &tokens, &mut actions)
+                });
+            output.textures_delta.clear();
+            app.auto.find("settings.disk.cacheLimit").map(|e| e.label.clone())
+        };
+        let text = || disk_cache_limit_lines(dc.max_bytes(), dc.limit_bytes(), dc.reserve_bytes(), dc.accepts_writes()).join(" ");
+        // The fork's 50 GiB reserve for upstream's 10 GB.
+        // A 4 TB disk with 190 GB free: the 20 GB setting holds.
+        dc.set_disk_space(Some((4096 * GB, 190 * GB)));
+        let label = shown(&mut app).expect("the limit is shown");
+        assert_eq!(label, "limitMb=20480 maxMb=20480 reserveMb=51200 spaceLimited=false writes=true");
+        assert_eq!(text(), "Disk cache limit in effect: 20480 MB");
+        // 3 GB free on a 4 TB disk: 50 GB stay free, nothing is left for the cache.
+        dc.set_disk_space(Some((4096 * GB, 3 * GB)));
+        assert_eq!(shown(&mut app).unwrap(), "limitMb=0 maxMb=20480 reserveMb=51200 spaceLimited=true writes=false");
+        assert_eq!(
+            text(),
+            "Disk cache limit in effect: 0 MB Limited by free disk space: Hollistic keeps 50.0 GB of this disk free. No room left: nothing is written to the disk cache until disk space is freed."
+        );
+        // 52 GB free: 2 GB for the cache.
+        dc.set_disk_space(Some((4096 * GB, 52 * GB)));
+        assert_eq!(shown(&mut app).unwrap(), "limitMb=2048 maxMb=20480 reserveMb=51200 spaceLimited=true writes=true");
+        assert_eq!(text(), "Disk cache limit in effect: 2048 MB Limited by free disk space: Hollistic keeps 50.0 GB of this disk free.");
+        // A 100 GB disk keeps 5 GB.
+        dc.set_disk_space(Some((100 * GB, 6 * GB)));
+        assert_eq!(shown(&mut app).unwrap(), "limitMb=1024 maxMb=20480 reserveMb=5120 spaceLimited=true writes=true");
+        // Without the disk's size, the rule from the constants.
+        assert_eq!(
+            disk_cache_limit_lines(20 * GB, GB, None, true)[1],
+            "Limited by free disk space: Hollistic keeps 5% of the disk free (at least 2 GB, at most 50 GB)."
+        );
+        // No disk cache: no line.
+        app.session.disk_cache = None;
+        assert!(shown(&mut app).is_none());
+        drop(dc);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

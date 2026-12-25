@@ -1,0 +1,24 @@
+{
+  "about": "1810 item 5 (W3 no words over music, GPU tier; handoff ruling 10): two synth_voice lines with a 4 s chord-and-noise music bed between them, all three clips captioned with Whisper large-v3-turbo and the neural voice detector (silero-vad). No caption word may sit on the bed: the energy detector keeps music as speech and Whisper writes words over it. The words of the synthetic lines themselves aren't checked (formant speech isn't real speech); the CPU half is dialogue-scene's `music` checkpoint. Skipped while silero-vad isn't downloaded.",
+  "tiers": ["gpu"],
+  "requires": {"gpu": ["silero-vad", "whisper-large-v3-turbo", "whisper-large-v3-turbo-tokenizer"]},
+  "media": [
+    {"as": "a1", "generator": "synth_voice", "params": {"speaker": "A", "text": "hello there / how are you", "pauses": [0.6], "seed": 1}},
+    {"as": "b1", "generator": "synth_voice", "params": {"speaker": "B", "text": "fine thanks / and you", "pauses": [0.8], "seed": 2}}
+  ],
+  "steps": [
+    {"cmd": "comp.new", "params": {"name": "Music", "width": 640, "height": 360, "frameRate": 30, "duration": 14}, "as": "mus"},
+    {"cmd": "file.import", "params": {"paths": ["$a1.wav"]}, "as": "maIn"},
+    {"cmd": "layer.addItem", "params": {"comp": "$mus.comp", "item": "$maIn.items.0", "time": 0.5}, "as": "ma"},
+    {"hook": "music_bed", "args": {"path": "${run.work}/bed.wav", "seconds": 4, "seed": 1}, "as": "bed"},
+    {"cmd": "file.import", "params": {"paths": ["$bed.wav"]}, "as": "bedIn"},
+    {"cmd": "layer.addItem", "params": {"comp": "$mus.comp", "item": "$bedIn.items.0", "time": 5.2}, "as": "bedL"},
+    {"cmd": "file.import", "params": {"paths": ["$b1.wav"]}, "as": "mbIn"},
+    {"cmd": "layer.addItem", "params": {"comp": "$mus.comp", "item": "$mbIn.items.0", "time": 9.5}, "as": "mb"},
+    {"cmd": "captions.generate", "params": {"comp": "$mus.comp", "layers": ["$ma.layer", "$bedL.layer", "$mb.layer"], "mode": "short", "model": "large-v3-turbo", "language": "en", "quality": "accurate", "wait": true}, "as": "mcap"},
+    {"cmd": "captions.info", "params": {"comp": "$mus.comp"}, "as": "musInfo"},
+    {"checkpoint": "music", "render": {"comp": "$mus.comp", "frames": [30, 210, 300], "every": 30}, "checks": [
+      {"hook": "no_words_over_music", "args": {"info": "$musInfo", "bed": [5.2, 9.2], "minWords": 0}}
+    ]}
+  ]
+}

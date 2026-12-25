@@ -1,0 +1,66 @@
+{
+ "ort": "1.28.0",
+ "provider": "CUDAExecutionProvider",
+ "cases": [
+  {
+   "input": "in_scene.png",
+   "chain": [
+    "dpir"
+   ],
+   "strength": [
+    0.3
+   ],
+   "ref": "ref_dpir_scene.png"
+  },
+  {
+   "input": "in_scene.png",
+   "chain": [
+    "dehalo"
+   ],
+   "strength": [],
+   "ref": "ref_dehalo_scene.png"
+  },
+  {
+   "input": "in_scene.png",
+   "chain": [
+    "dehalo",
+    "dpir"
+   ],
+   "strength": [
+    0.0,
+    0.1
+   ],
+   "ref": "ref_dehalo_dpir_scene.png"
+  },
+  {
+   "input": "in_odd.png",
+   "chain": [
+    "dpir"
+   ],
+   "strength": [
+    0.3
+   ],
+   "ref": "ref_dpir_odd.png"
+  },
+  {
+   "input": "in_odd.png",
+   "chain": [
+    "dehalo"
+   ],
+   "strength": [],
+   "ref": "ref_dehalo_odd.png"
+  },
+  {
+   "input": "in_odd.png",
+   "chain": [
+    "dehalo",
+    "dpir"
+   ],
+   "strength": [
+    0.0,
+    0.1
+   ],
+   "ref": "ref_dehalo_dpir_odd.png"
+  }
+ ]
+}

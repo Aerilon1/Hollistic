@@ -1,0 +1,8 @@
+asset:        NotoEmoji-Regular.ttf
+title:        Noto Emoji Regular
+author:       Google Inc. (The Noto Project Authors)
+source:       https://github.com/storytold/egui/blob/6d518fc799681571963842f95b55a6b68431b15a/crates/epaint_default_fonts/fonts/OFL.txt
+license:      OFL-1.1
+license-file: vendor/egui/crates/epaint_default_fonts/fonts/OFL.txt
+added:        2026-11-16 by EffectCraft contributors
+notes:        Unmodified file of the vendored egui fork (vendor/egui/SOURCE.md), embedded by epaint_default_fonts with include_bytes!; the complete licence text is also in NOTICE.

@@ -1,0 +1,7 @@
+asset:        ec_generate_pinfield-luma-terrain.png
+title:        Golden image of a built-in signature look (CPU render of the look on the test plate, 0.5 s)
+author:       EffectCraft contributors
+source:       original work (rendered by EffectCraft itself from its own procedural test plate)
+license:      MIT OR Apache-2.0
+added:        2026-10-30 by EffectCraft contributors
+notes:        Test fixture only; rerender with EFFECTCRAFT_BLESS_SIG=1 and review the picture before committing.

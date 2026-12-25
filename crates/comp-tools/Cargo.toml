@@ -1,0 +1,26 @@
+[package]
+name = "effectcraft-comp-tools"
+description = "Scale Composition's maths and the composition AI options' patch logic (the engine's comp_scale / comp_ai commands keep the specs and the session code)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-keyframe = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-effects = { workspace = true }
+# Scale Composition reads layer source sizes (`source_size`) and vector footage the renderer's way.
+effectcraft-render = { workspace = true }
+effectcraft-ml-protocol = { workspace = true }
+# Make Versions (frame maths, link expressions).
+effectcraft-geom = { workspace = true }
+effectcraft-time = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+effectcraft-color = { workspace = true }
+effectcraft-time = { workspace = true }

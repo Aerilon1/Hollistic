@@ -1,0 +1,78 @@
+[package]
+name = "effectcraft-engine"
+description = "The EffectCraft engine: session, undo history, editor state and the command registry every frontend (UI, CLI, control channel, MCP) dispatches through"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-docpath = { workspace = true }
+effectcraft-time = { workspace = true }
+effectcraft-geom = { workspace = true }
+effectcraft-color = { workspace = true }
+effectcraft-keyframe = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-raster = { workspace = true }
+effectcraft-path = { workspace = true }
+effectcraft-text = { workspace = true }
+effectcraft-effects = { workspace = true }
+effectcraft-render = { workspace = true }
+effectcraft-segment = { workspace = true }
+effectcraft-track = { workspace = true }
+# auto-captions, silence and filler removal.
+effectcraft-captions = { workspace = true }
+# The pure parts of cuts, auto_clip and detect.
+effectcraft-cuts = { workspace = true }
+# The audio commands' logic (meter slot, measurement, Normalize planning, buses).
+effectcraft-audio = { workspace = true }
+# The looks store.
+effectcraft-looks = { workspace = true }
+# The Edit view's clip logic (the edit_tracks commands call it).
+effectcraft-sequence-edit = { workspace = true }
+# The Library's sounds and stickers.
+effectcraft-library = { workspace = true }
+# Auto Captions reads its audio through one resampler per span.
+effectcraft-resample = { workspace = true }
+# Scale Composition's maths and the composition AI options' patch logic.
+effectcraft-comp-tools = { workspace = true }
+# The pure logic of ai_retime, retime and curves.
+effectcraft-retime = { workspace = true }
+effectcraft-model = { workspace = true }
+effectcraft-psd = { workspace = true }
+kurbo = { workspace = true }
+effectcraft-svg = { workspace = true }
+effectcraft-pdf = { workspace = true }
+# The upscaling models Interpret Footage ▸ AI Processing offers (the ML worker's list).
+effectcraft-ml-protocol = { workspace = true }
+# One disk budget for the render, audio and AI caches.
+effectcraft-cachestore = { workspace = true }
+effectcraft-components = { workspace = true } # setup.* (AI component downloads)
+# File ▸ Import ▸ Filmora Project (`file.importFilmora`).
+effectcraft-filmora = { path = "../filmora" }
+# Dub to English (captions.dubToEnglish): line timing, the voices, Kokoro.
+effectcraft-dub = { path = "../dub" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
+chrono = { workspace = true }
+rayon = { workspace = true }
+image = { workspace = true }
+web-time = { workspace = true }
+exr = { workspace = true }
+
+# Native file identity and SAM 2 inference; browsers keep the built-in engines.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+same-file = { workspace = true }
+tempfile = { workspace = true }
+effectcraft-sam2 = { workspace = true }
+
+[dev-dependencies]
+# React to's command tests evaluate expressions (`tests/it/tests_react.rs`).
+effectcraft-expr = { workspace = true }
+# The Filmora import tests write small .wfp archives.
+zip = { version = "9.1.3", default-features = false, features = ["deflate"] }

@@ -1,0 +1,31 @@
+[package]
+name = "effectcraft-captions"
+description = "auto-captions and clean-up: silence analysis, transcript clean-up, the caption segmenter (Long / Short / Single word), placement, the caption sync and SRT/VTT export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-time = { workspace = true }
+effectcraft-keyframe = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-text = { workspace = true }
+# The shared resampler (`clean::to_16k`).
+effectcraft-resample = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# A missing theme font is logged once.
+log = { workspace = true }
+# Character animation steps by grapheme cluster (already in Cargo.lock).
+unicode-segmentation = "1.13.3"
+# A caption line's base direction, as the text layout resolves it (already
+# in Cargo.lock: effectcraft-text's).
+unicode-bidi = "0.3.18"
+
+# The fork tests build projects (tests/it).
+[dev-dependencies]
+effectcraft-color = { workspace = true }

@@ -1,0 +1,7 @@
+asset:        ref4_odd.png
+title:        upscaling reference output ref4_odd.png
+author:       EffectCraft contributors
+source:       original work (generated)
+license:      MIT OR Apache-2.0
+added:        2026-10-11 by EffectCraft contributors
+notes:        Computed by onnxruntime-python from the synthetic input with the Compact upscaler (weights CC BY-NC-SA 4.0, not included); a numeric reference of a model output, not a creative work.

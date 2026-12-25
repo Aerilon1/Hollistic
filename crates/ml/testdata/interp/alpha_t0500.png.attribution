@@ -1,0 +1,7 @@
+asset:        alpha_t0500.png
+title:        interpolation reference output alpha_t0500.png
+author:       EffectCraft contributors
+source:       original work (generated)
+license:      MIT OR Apache-2.0
+added:        2026-10-11 by EffectCraft contributors
+notes:        Output of RIFE 4.22 (MIT weights) on the synthetic input frames, captured from the earlier frames bridge.

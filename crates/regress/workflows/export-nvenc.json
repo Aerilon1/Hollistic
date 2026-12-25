@@ -1,0 +1,32 @@
+{
+  "about": "W4's NVENC rows (0550, GPU tier only): the export-matrix plate at 1920x1080, 4 s, encoded by NVIDIA NVENC as H.264, HEVC and AV1 and decoded back on NVDEC, with the same checks as export-matrix. A separate workflow so that a machine without NVENC SKIPs these rows as a whole (`requires.nvenc`) instead of failing; NVENC that is present but can't take a stream makes the exporter fall back to the software encoder, which this workflow cannot tell from NVENC (the log says 'NVENC unavailable').",
+  "tiers": ["gpu"],
+  "requires": {"gpu": [], "nvenc": true},
+  "gpu": {"nvdec": true},
+  "media": [{"as": "plate", "generator": "export_plate", "params": {"seconds": 4, "width": 1920, "height": 1080}}],
+  "steps": [
+    {"cmd": "file.import", "params": {"paths": ["$plate.first"], "sequence": true, "frameRate": 24}, "as": "imp"},
+    {"cmd": "file.import", "params": {"paths": ["$plate.wav"]}, "as": "wav"},
+    {"cmd": "comp.new", "params": {"name": "Plate", "width": 1920, "height": 1080, "frameRate": 24, "duration": 4}, "as": "comp"},
+    {"cmd": "layer.addItem", "params": {"comp": "$comp.comp", "item": "$imp.items.0"}, "as": "plateLayer"},
+    {"cmd": "layer.addItem", "params": {"comp": "$comp.comp", "item": "$wav.items.0"}, "as": "voiceLayer"},
+    {"cmd": "renderQueue.add", "params": {"comp": "$comp.comp", "format": "h264", "encoder": "nvenc", "output": "${run.work}/h264_nvenc.mp4"}, "as": "h264_nvenc_q"},
+    {"cmd": "renderQueue.render", "params": {"wait": true}, "as": "h264_nvenc_r"},
+    {"cmd": "file.import", "params": {"paths": ["${run.work}/h264_nvenc.mp4"]}, "as": "h264_nvenc_in"},
+    {"cmd": "comp.new", "params": {"name": "h264_nvenc", "width": 1920, "height": 1080, "frameRate": 24, "duration": 4}, "as": "h264_nvenc_c"},
+    {"cmd": "layer.addItem", "params": {"comp": "$h264_nvenc_c.comp", "item": "$h264_nvenc_in.items.0"}},
+    {"checkpoint": "h264_nvenc", "render": {"comp": "$h264_nvenc_c.comp", "frames": [0, 12, 23, 24, 47], "audio": true}, "thresholds": {"psnr": 34, "ssim": 0.95, "changed": 0.1, "quarter": 3, "signature": 6, "rmsDb": 3}, "checks": [{"eq": ["$h264_nvenc_r.items.0.status", "Done"], "name": "render done"}, {"hook": "export_video", "args": {"plate": "$comp.comp", "movie": "$h264_nvenc_c.comp", "item": "$h264_nvenc_in.items.0", "strip": "$plate.strip", "psnr": 36, "ssim": 0.97, "barcode": "lenient"}}, {"hook": "export_audio", "args": {"plate": "$comp.comp", "movie": "$h264_nvenc_c.comp", "tones": "$plate.tones", "click": "$plate.click", "clickMs": 1.0, "kind": "lossy", "maxSpectralDb": 12}}]},
+    {"cmd": "renderQueue.add", "params": {"comp": "$comp.comp", "format": "hevc", "encoder": "nvenc", "profile": "main", "output": "${run.work}/hevc_nvenc.mp4"}, "as": "hevc_nvenc_q"},
+    {"cmd": "renderQueue.render", "params": {"wait": true}, "as": "hevc_nvenc_r"},
+    {"cmd": "file.import", "params": {"paths": ["${run.work}/hevc_nvenc.mp4"]}, "as": "hevc_nvenc_in"},
+    {"cmd": "comp.new", "params": {"name": "hevc_nvenc", "width": 1920, "height": 1080, "frameRate": 24, "duration": 4}, "as": "hevc_nvenc_c"},
+    {"cmd": "layer.addItem", "params": {"comp": "$hevc_nvenc_c.comp", "item": "$hevc_nvenc_in.items.0"}},
+    {"checkpoint": "hevc_nvenc", "render": {"comp": "$hevc_nvenc_c.comp", "frames": [0, 12, 23, 24, 47]}, "thresholds": {"psnr": 34, "ssim": 0.95, "changed": 0.1, "quarter": 3, "signature": 6, "rmsDb": 3}, "checks": [{"eq": ["$hevc_nvenc_r.items.0.status", "Done"], "name": "render done"}, {"hook": "export_video", "args": {"plate": "$comp.comp", "movie": "$hevc_nvenc_c.comp", "item": "$hevc_nvenc_in.items.0", "strip": "$plate.strip", "psnr": 36, "ssim": 0.97, "barcode": "lenient"}}]},
+    {"cmd": "renderQueue.add", "params": {"comp": "$comp.comp", "format": "av1", "encoder": "nvenc", "output": "${run.work}/av1_nvenc.mp4"}, "as": "av1_nvenc_q"},
+    {"cmd": "renderQueue.render", "params": {"wait": true}, "as": "av1_nvenc_r"},
+    {"cmd": "file.import", "params": {"paths": ["${run.work}/av1_nvenc.mp4"]}, "as": "av1_nvenc_in"},
+    {"cmd": "comp.new", "params": {"name": "av1_nvenc", "width": 1920, "height": 1080, "frameRate": 24, "duration": 4}, "as": "av1_nvenc_c"},
+    {"cmd": "layer.addItem", "params": {"comp": "$av1_nvenc_c.comp", "item": "$av1_nvenc_in.items.0"}},
+    {"checkpoint": "av1_nvenc", "render": {"comp": "$av1_nvenc_c.comp", "frames": [0, 12, 23, 24, 47]}, "thresholds": {"psnr": 34, "ssim": 0.95, "changed": 0.1, "quarter": 3, "signature": 6, "rmsDb": 3}, "checks": [{"eq": ["$av1_nvenc_r.items.0.status", "Done"], "name": "render done"}, {"hook": "export_video", "args": {"plate": "$comp.comp", "movie": "$av1_nvenc_c.comp", "item": "$av1_nvenc_in.items.0", "strip": "$plate.strip", "psnr": 36, "ssim": 0.97, "barcode": "lenient"}}]}
+  ]
+}

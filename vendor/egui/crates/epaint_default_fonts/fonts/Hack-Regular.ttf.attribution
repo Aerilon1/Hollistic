@@ -1,0 +1,8 @@
+asset:        Hack-Regular.ttf
+title:        Hack Regular
+author:       Source Foundry Authors; Bitstream Inc.
+source:       https://github.com/storytold/egui/blob/6d518fc799681571963842f95b55a6b68431b15a/crates/epaint_default_fonts/fonts/Hack-Regular.txt; original https://github.com/source-foundry/Hack
+license:      MIT AND Bitstream-Vera
+license-file: vendor/egui/crates/epaint_default_fonts/fonts/Hack-Regular.txt
+added:        2026-11-16 by EffectCraft contributors
+notes:        Unmodified file of the vendored egui fork (vendor/egui/SOURCE.md), embedded by epaint_default_fonts with include_bytes!; the complete licence text is also in NOTICE.

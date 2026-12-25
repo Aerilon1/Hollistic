@@ -1,0 +1,17 @@
+{
+ "model": "2x_AnimeJaNai_HD_V3_Sharp1_Compact_430k_clamp_fp16_op18_onnxslim.onnx",
+ "provider": "CUDAExecutionProvider",
+ "ort": "1.28.0",
+ "cases": [
+  {
+   "name": "scene",
+   "width": 192,
+   "height": 108
+  },
+  {
+   "name": "odd",
+   "width": 77,
+   "height": 45
+  }
+ ]
+}

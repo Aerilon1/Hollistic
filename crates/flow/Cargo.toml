@@ -1,0 +1,21 @@
+[package]
+name = "effectcraft-flow"
+description = "dense optical flow for retiming: DIS, refinement, consistency (CPU reference)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-raster = { workspace = true }
+effectcraft-track = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

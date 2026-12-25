@@ -1,0 +1,8 @@
+asset:        egui-icons.ttf
+title:        egui-icons (a five-glyph subset of emoji-icon-font)
+author:       John Slegers (emoji-icon-font)
+source:       https://github.com/storytold/egui/blob/6d518fc799681571963842f95b55a6b68431b15a/crates/epaint_default_fonts/fonts/egui-icons.txt; original https://github.com/jslegers/emoji-icon-font
+license:      MIT
+license-file: vendor/egui/crates/epaint_default_fonts/fonts/egui-icons.txt
+added:        2026-11-16 by EffectCraft contributors
+notes:        Unmodified file of the vendored egui fork (vendor/egui/SOURCE.md), embedded by epaint_default_fonts with include_bytes!; the complete licence text is also in NOTICE.

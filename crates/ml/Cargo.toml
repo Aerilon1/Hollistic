@@ -1,0 +1,49 @@
+[package]
+name = "effectcraft-ml"
+description = "the ML worker library: device set-up (Candle, ONNX Runtime), the model registry and downloads, the request engine and the JSON-lines loop of effectcraft-ml-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# CUDA for Candle (needs nvcc at build time; the exe then imports the CUDA DLLs) and the CUDA
+# execution provider of ONNX Runtime. Off by default so `cargo xtask ci` builds without a toolkit.
+cuda = ["candle-core/cuda", "candle-nn/cuda", "ort/cuda"]
+
+[dependencies]
+effectcraft-ml-protocol = { workspace = true }
+# The resampler (moved out of `audio.rs`).
+effectcraft-resample = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+candle-core = { workspace = true }
+candle-nn = { workspace = true }
+ort = { workspace = true }
+sha2 = { workspace = true }
+# Whisper.
+tokenizers = { workspace = true }
+miniz_oxide = { workspace = true }
+# The MMS aligner (romanisation).
+unicode-normalization = { workspace = true }
+any_ascii = { workspace = true }
+# The frame engine (`vision`): float16 frame files and ONNX tensors, row-parallel
+# layout conversion.
+half = { version = "2", features = ["bytemuck"] }
+bytemuck = { workspace = true }
+rayon = { workspace = true }
+# DeepFilterNet3's STFT (`audio::dfn`).
+rustfft = { workspace = true }
+
+[dev-dependencies]
+# The component catalog repeats the registry's pins (a test keeps them equal).
+effectcraft-components = { workspace = true }
+# The interpolation parity fixtures are PNG files (`testdata/interp`).
+image = { workspace = true }

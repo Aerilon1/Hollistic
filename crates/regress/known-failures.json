@@ -1,0 +1,86 @@
+{
+  "comment": "Tests that are known to fail or flake, reviewed by hand; the gate (`effectcraft-regress gate`) reads them, see src/known.rs. `package`: the crate name without `effectcraft-`. `target`: `lib`, `bin:<name>`, `test:<name>`, `doc` or, for a golden workflow's structure check (package `regress`), `workflow:<workflow>`. `test`: the libtest name (`<module>::<name>`), `*` for every test of the target, or `(target aborted)`. `kind`: `fails` (a notice when it passes), `flaky` (rerun alone up to twice) or `needs-gpu` (rerun once alone with Hollistic closed). Add a row only with a reason, and remove it when `remove_when` holds.",
+  "entries": [
+    {
+      "package": "effectcraft",
+      "target": "bin:effectcraft",
+      "test": "control_server::tests::tcp_connection_is_closed_after_junk",
+      "kind": "flaky",
+      "reason": "An upstream test over a real loopback socket: Windows can reset the connection before the client has read everything, seen under load.",
+      "since": "2026-11-13",
+      "remove_when": "it passes in the gate without a rerun for a few checkpoints, or upstream drains the input before closing"
+    },
+    {
+      "package": "cli",
+      "target": "test:it",
+      "test": "cli::render_progress_reports_frames_on_a_piped_stderr",
+      "kind": "flaky",
+      "reason": "An upstream test: the first progress line is written after 250 ms, and a fast, idle PC renders the demo before that, so no line appears.",
+      "since": "2026-11-07",
+      "remove_when": "upstream writes a progress line for a render shorter than its throttle, or renders a longer comp in the test"
+    },
+    {
+      "package": "gpu",
+      "target": "lib",
+      "test": "readback::tests::an_idle_deadline_worker_does_not_wake_up",
+      "kind": "flaky",
+      "reason": "An upstream test that allows an idle worker three wake-ups; Windows' timers wake it more often under load. It passes alone.",
+      "since": "2026-11-07",
+      "remove_when": "it passes in the gate without a rerun for a few checkpoints, or upstream loosens the bound"
+    },
+    {
+      "package": "ui-egui",
+      "target": "test:it",
+      "test": "ui_gpu::the_interface_draws_and_composites_on_the_cpu_while_the_gpu_compositor_is_built",
+      "kind": "needs-gpu",
+      "reason": "An upstream test that waits up to 6 s for a CPU frame while the GPU compositor is being built; other work on the graphics card can use that time up.",
+      "since": "2026-11-07",
+      "remove_when": "it has passed in the gate without a rerun for a few checkpoints"
+    },
+    {
+      "package": "ui-egui",
+      "target": "test:it",
+      "test": "ui_gpu::viewer_draws_gpu_frames_that_match_the_cpu",
+      "kind": "needs-gpu",
+      "reason": "Drives a real GPU viewer: other GPU work, or a running Hollistic, can disturb it.",
+      "since": "2026-10-08",
+      "remove_when": "it has passed in the gate without a rerun for a few checkpoints"
+    },
+    {
+      "package": "ui-egui",
+      "target": "test:it",
+      "test": "ui_ram_preview::prefetch_waits_while_edits_keep_coming",
+      "kind": "flaky",
+      "reason": "An upstream test: with the whole binary running in parallel, the frames around the current one can be prefetched during the edits. It passes alone.",
+      "since": "2026-10-24",
+      "remove_when": "it has passed in the gate without a rerun for a few checkpoints, or upstream makes the edit pause independent of wall-clock time"
+    },
+    {
+      "package": "ui-egui",
+      "target": "test:it",
+      "test": "ui_audio_scrub::sequence_keeps_its_sound_and_drops_frames_when_rendering_falls_behind",
+      "kind": "flaky",
+      "reason": "Drives the viewer against a hand-pulled fake audio device; it can fall behind under heavy load. It passes alone.",
+      "since": "2026-10-30",
+      "remove_when": "the failing assertion is seen and the wait behind it is made a wait on the condition (a flaky run's panic line names it)"
+    },
+    {
+      "package": "ui-egui",
+      "target": "test:it",
+      "test": "viewer_passive_display::passive_viewer_matches_the_monitor_conversion",
+      "kind": "flaky",
+      "reason": "An upstream test that allows four frames of 100 ms for two viewers to upload their converted frame, too few under heavy load. It passes alone.",
+      "since": "2026-10-30",
+      "remove_when": "upstream waits for the texture instead of a fixed 4 x 100 ms, or it has passed in the gate without a rerun for a few checkpoints"
+    },
+    {
+      "package": "ui-egui",
+      "target": "test:ui_custom",
+      "test": "prerender_order::a_scrub_then_play_renders_the_frames_in_front_of_the_playhead_first",
+      "kind": "flaky",
+      "reason": "Timing test of the render order after a scrub; it can fail when the PC is busy with other builds or tests. It passes alone.",
+      "since": "2026-11-11",
+      "remove_when": "a failing run's trace is seen and the test drives the clock by hand (`use_manual_clock`) or excuses the frames the playhead passed"
+    }
+  ]
+}

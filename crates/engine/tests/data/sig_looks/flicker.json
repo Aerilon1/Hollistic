@@ -1,0 +1,116 @@
+{
+  "looks": [
+    {
+      "id": "ec.stylize.flicker/old-film", "name": "Old Film", "effect": "ec.stylize.flicker", "version": 1, "tags": ["flicker", "film"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 1}},
+        {"path": "rate", "value": {"t": "Scalar", "v": 24}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 0}},
+        {"path": "randomness", "value": {"t": "Scalar", "v": 60}},
+        {"path": "targets/brightness", "value": {"t": "Scalar", "v": 0.35}},
+        {"path": "targets/contrast", "value": {"t": "Scalar", "v": 8}},
+        {"path": "targets/saturation", "value": {"t": "Scalar", "v": -15}},
+        {"path": "targets/jitter", "value": {"t": "Scalar", "v": 1.5}, "unit": "px"},
+        {"path": "spatial/variation", "value": {"t": "Enum", "v": 1}},
+        {"path": "spatial/regionScale", "value": {"t": "Scalar", "v": 300}, "unit": "px"},
+        {"path": "spatial/regionSpeed", "value": {"t": "Scalar", "v": 0.3}},
+        {"path": "dropouts/probability", "value": {"t": "Scalar", "v": 3}}
+      ]
+    },
+    {
+      "id": "ec.stylize.flicker/fluorescent", "name": "Fluorescent", "effect": "ec.stylize.flicker", "version": 1, "tags": ["flicker", "light"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 2}},
+        {"path": "rate", "value": {"t": "Scalar", "v": 14}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 30}},
+        {"path": "randomness", "value": {"t": "Scalar", "v": 70}},
+        {"path": "targets/brightness", "value": {"t": "Scalar", "v": -1.2}},
+        {"path": "targets/saturation", "value": {"t": "Scalar", "v": -10}},
+        {"path": "targets/rgbGain", "value": {"t": "Scalar", "v": 10}}
+      ]
+    },
+    {
+      "id": "ec.stylize.flicker/candle", "name": "Candle", "effect": "ec.stylize.flicker", "version": 1, "tags": ["flicker", "warm", "light"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 0}},
+        {"path": "rate", "value": {"t": "Scalar", "v": 5}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 90}},
+        {"path": "randomness", "value": {"t": "Scalar", "v": 55}},
+        {"path": "targets/brightness", "value": {"t": "Scalar", "v": 0.4}},
+        {"path": "targets/saturation", "value": {"t": "Scalar", "v": 6}},
+        {"path": "targets/hue", "value": {"t": "Scalar", "v": 4}},
+        {"path": "targets/rgbGain", "value": {"t": "Scalar", "v": 25}},
+        {"path": "targets/decorrelate", "value": {"t": "Scalar", "v": 70}},
+        {"path": "targets/glowKick", "value": {"t": "Scalar", "v": 0.5}},
+        {"path": "spatial/variation", "value": {"t": "Enum", "v": 2}}
+      ]
+    },
+    {
+      "id": "ec.stylize.flicker/strobe-hit", "name": "Strobe Hit", "effect": "ec.stylize.flicker", "version": 1, "tags": ["flicker", "strobe", "flash"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 4}},
+        {"path": "rate", "value": {"t": "Scalar", "v": 6}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 0}},
+        {"path": "randomness", "value": {"t": "Scalar", "v": 20}},
+        {"path": "targets/brightness", "value": {"t": "Scalar", "v": 1.8}},
+        {"path": "targets/contrast", "value": {"t": "Scalar", "v": 20}},
+        {"path": "targets/saturation", "value": {"t": "Scalar", "v": -30}},
+        {"path": "targets/glowKick", "value": {"t": "Scalar", "v": 1.0}}
+      ]
+    },
+    {
+      "id": "ec.stylize.flicker/power-surge", "name": "Power Surge", "effect": "ec.stylize.flicker", "version": 1, "tags": ["flicker", "electric", "glitch"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 2}},
+        {"path": "rate", "value": {"t": "Scalar", "v": 3}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 60}},
+        {"path": "randomness", "value": {"t": "Scalar", "v": 50}},
+        {"path": "targets/brightness", "value": {"t": "Scalar", "v": 1.2}},
+        {"path": "targets/rgbGain", "value": {"t": "Scalar", "v": 20}},
+        {"path": "targets/blur", "value": {"t": "Scalar", "v": 2}, "unit": "px"},
+        {"path": "targets/glowKick", "value": {"t": "Scalar", "v": 1.2}},
+        {"path": "targets/jitter", "value": {"t": "Scalar", "v": 3}, "unit": "px"},
+        {"path": "dropouts/probability", "value": {"t": "Scalar", "v": 4}},
+        {"path": "dropouts/length", "value": {"t": "Scalar", "v": 2}}
+      ]
+    },
+    {
+      "id": "ec.stylize.flicker/hologram", "name": "Hologram", "effect": "ec.stylize.flicker", "version": 1, "tags": ["flicker", "scifi", "hologram"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 3}},
+        {"path": "rate", "value": {"t": "Scalar", "v": 12}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 20}},
+        {"path": "randomness", "value": {"t": "Scalar", "v": 40}},
+        {"path": "targets/brightness", "value": {"t": "Scalar", "v": 0.3}},
+        {"path": "targets/hue", "value": {"t": "Scalar", "v": 8}},
+        {"path": "targets/rgbGain", "value": {"t": "Scalar", "v": 40}},
+        {"path": "targets/jitter", "value": {"t": "Scalar", "v": 2}, "unit": "px"},
+        {"path": "targets/opacity", "value": {"t": "Scalar", "v": 25}},
+        {"path": "spatial/variation", "value": {"t": "Enum", "v": 1}},
+        {"path": "spatial/regionScale", "value": {"t": "Scalar", "v": 40}, "unit": "px"},
+        {"path": "spatial/regionSpeed", "value": {"t": "Scalar", "v": 4}}
+      ]
+    },
+    {
+      "id": "ec.stylize.flicker/subtle-life", "name": "Subtle Life", "effect": "ec.stylize.flicker", "version": 1, "tags": ["flicker", "subtle"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 0}},
+        {"path": "rate", "value": {"t": "Scalar", "v": 3}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 100}},
+        {"path": "randomness", "value": {"t": "Scalar", "v": 50}},
+        {"path": "targets/brightness", "value": {"t": "Scalar", "v": 0.08}},
+        {"path": "targets/contrast", "value": {"t": "Scalar", "v": 2}},
+        {"path": "targets/saturation", "value": {"t": "Scalar", "v": 3}},
+        {"path": "targets/decorrelate", "value": {"t": "Scalar", "v": 40}},
+        {"path": "targets/jitter", "value": {"t": "Scalar", "v": 0.3}, "unit": "px"}
+      ]
+    }
+  ]
+}

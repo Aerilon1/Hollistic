@@ -1,0 +1,18 @@
+[package]
+name = "effectcraft-retime"
+description = "the pure logic of Time Remap commands, AI Retime (dead-frame analysis, ease presets) and the Curve Editor (built-in and user presets, curve maths) that the engine's command modules call"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-time = { workspace = true }
+effectcraft-keyframe = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-raster = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

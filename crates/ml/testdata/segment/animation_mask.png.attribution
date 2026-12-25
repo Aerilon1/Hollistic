@@ -1,0 +1,7 @@
+asset:        animation_mask.png
+title:        matte parity mask (the character's alpha in animation.png)
+author:       GDJ (Openclipart)
+source:       https://commons.wikimedia.org/wiki/File:Anime_girl_in_orange_shirt.svg
+license:      CC0-1.0
+added:        2026-10-11 by EffectCraft contributors
+notes:        The alpha channel of the scaled character at its place in animation.png.

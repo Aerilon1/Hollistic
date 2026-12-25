@@ -1,0 +1,22 @@
+[package]
+name = "effectcraft-ml-worker"
+description = "EffectCraft's ML worker process (Candle + ONNX Runtime models behind a JSON-lines protocol on stdin/stdout)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "effectcraft-ml-worker"
+path = "src/main.rs"
+
+[features]
+default = []
+# CUDA build (needs nvcc 13.x; set CUDA_COMPUTE_CAP, e.g. 120): the exe then imports the CUDA DLLs.
+cuda = ["effectcraft-ml/cuda"]
+
+[dependencies]
+effectcraft-ml = { workspace = true }
+log = { workspace = true }

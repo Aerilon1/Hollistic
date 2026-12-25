@@ -1,0 +1,305 @@
+{
+  "looks": [
+    {
+      "id": "classic",
+      "kind": "captionTheme",
+      "name": "Classic",
+      "tags": ["captions", "subtitle"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "SemiBold", "size": 0.045, "case": "asSpoken", "tracking": 0, "leading": 1.15, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 60, "angle": 120, "distance": 0.06, "softness": 0.2},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "fade", "inFrames": 3, "outFrames": 3},
+          "pageIn": {"kind": "fade", "frames": 3, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 3, "ease": "linear"}
+        }
+      }
+    },
+    {
+      "id": "lower-third",
+      "kind": "captionTheme",
+      "name": "Lower Third",
+      "tags": ["captions", "broadcast"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Medium", "size": 0.032, "case": "asSpoken", "tracking": 0, "leading": 1.2, "align": "left"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 70, "angle": 120, "distance": 0.05, "softness": 0.15},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "slideUp", "inFrames": 6, "outFrames": 4},
+          "pageIn": {"kind": "slideUp", "frames": 6, "ease": "in"},
+          "pageOut": {"kind": "fade", "frames": 4, "ease": "linear"}
+        },
+        "layout": {
+          "lines": 2,
+          "placement": {"anchor": "bottom", "marginX": 0.08, "marginY": 0.12, "maxWidth": 0.5, "safeZone": "none", "hAnchor": "left"}
+        }
+      }
+    },
+    {
+      "id": "punch",
+      "kind": "captionTheme",
+      "name": "Punch",
+      "tags": ["captions", "short-form"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Bold", "size": 0.06, "case": "upper", "tracking": 0, "leading": 1.05, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0.008},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 70, "angle": 120, "distance": 0.06, "softness": 0.1},
+        "active": {"kind": "supersize", "colour": [1, 0.851, 0.239, 1], "scale": 120, "tint": true},
+        "animation": {
+          "page": {"preset": "pop", "inFrames": 4, "outFrames": 2},
+          "pageIn": {"kind": "pop", "frames": 4, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 2, "ease": "linear"}
+        },
+        "layout": {"lines": 2, "wordsPerPage": 4}
+      }
+    },
+    {
+      "id": "karaoke-sweep",
+      "kind": "captionTheme",
+      "name": "Karaoke Sweep",
+      "tags": ["captions", "music"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Bold", "size": 0.05, "case": "asSpoken", "tracking": 0, "leading": 1.1, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0.005},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 60, "angle": 120, "distance": 0.05, "softness": 0.12},
+        "active": {"kind": "karaoke", "colour": [0.3, 0.75, 1, 1]},
+        "animation": {
+          "page": {"preset": "fade", "inFrames": 3, "outFrames": 3},
+          "pageIn": {"kind": "fade", "frames": 3, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 3, "ease": "linear"}
+        },
+        "layout": {"lines": 2, "wordsPerPage": 6}
+      }
+    },
+    {
+      "id": "neon",
+      "kind": "captionTheme",
+      "name": "Neon",
+      "tags": ["captions", "glow"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Bold", "size": 0.05, "case": "asSpoken", "tracking": 20, "leading": 1.1, "align": "centre"},
+        "fill": {"solid": [0.88, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0},
+        "shadow": {"on": false},
+        "glow": {"on": true, "colour": [0.1, 0.85, 1, 1], "size": 0.4, "opacity": 95},
+        "active": {"kind": "glow", "colour": [1, 0.25, 0.8, 1]},
+        "animation": {
+          "page": {"preset": "fade", "inFrames": 4, "outFrames": 4},
+          "pageIn": {"kind": "fade", "frames": 4, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 4, "ease": "linear"}
+        },
+        "layout": {"lines": 2, "wordsPerPage": 6}
+      }
+    },
+    {
+      "id": "quote-gradient",
+      "kind": "captionTheme",
+      "name": "Quote Gradient",
+      "tags": ["captions", "quote"],
+      "theme": {
+        "text": {
+          "font": "Bahnschrift",
+          "fontStyle": "Regular",
+          "variations": [["wght", 300], ["wdth", 75]],
+          "size": 0.055,
+          "case": "upper",
+          "tracking": 30,
+          "leading": 1.05,
+          "align": "centre",
+          "hideQuoteMarks": true
+        },
+        "fill": {"gradient": {"stops": [[0, [1, 0.965, 0.878, 1]], [1, [0.961, 0.725, 0.259, 1]]], "angle": 0, "span": "page"}},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 55, "angle": 120, "distance": 0.05, "softness": 0.12},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "fade", "inFrames": 3, "outFrames": 3},
+          "pageIn": {"kind": "fade", "frames": 3, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 3, "ease": "linear"},
+          "reveal": {"rise": 0.35, "frames": 8}
+        },
+        "layout": {"lines": 3, "maxDuration": 10, "linger": 0.8}
+      }
+    },
+    {
+      "id": "typewriter",
+      "kind": "captionTheme",
+      "name": "Typewriter",
+      "tags": ["captions", "mono"],
+      "theme": {
+        "text": {"font": "JetBrains Mono", "fontStyle": "Regular", "size": 0.04, "case": "asSpoken", "tracking": 0, "leading": 1.25, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0.003},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 60, "angle": 120, "distance": 0.05, "softness": 0.12},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "cut", "inFrames": 0, "outFrames": 3},
+          "pageIn": {"kind": "cut", "frames": 0, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 3, "ease": "linear"},
+          "character": {"kind": "typewriter", "frames": 2}
+        }
+      }
+    },
+    {
+      "id": "minimal",
+      "kind": "captionTheme",
+      "name": "Minimal",
+      "tags": ["captions", "clean"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Regular", "size": 0.04, "case": "lower", "tracking": 20, "leading": 1.2, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 0.95]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 40, "angle": 120, "distance": 0.04, "softness": 0.3},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "fade", "inFrames": 6, "outFrames": 6},
+          "pageIn": {"kind": "fade", "frames": 6, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 6, "ease": "linear"}
+        }
+      }
+    },
+    {
+      "id": "comic",
+      "kind": "captionTheme",
+      "name": "Comic",
+      "tags": ["captions", "playful"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Bold", "size": 0.055, "case": "upper", "tracking": 10, "leading": 1.05, "align": "centre"},
+        "fill": {"solid": [1, 0.92, 0.2, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0.009},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 100, "angle": 135, "distance": 0.08, "softness": 0},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "pop", "inFrames": 6, "outFrames": 2},
+          "pageIn": {"kind": "bounce", "frames": 6, "ease": "out"},
+          "pageOut": {"kind": "fade", "frames": 2, "ease": "linear"}
+        },
+        "layout": {"lines": 2, "wordsPerPage": 4}
+      }
+    },
+    {
+      "id": "cinematic",
+      "kind": "captionTheme",
+      "name": "Cinematic",
+      "tags": ["captions", "film"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Medium", "size": 0.032, "case": "asSpoken", "smallCaps": true, "tracking": 200, "leading": 1.3, "align": "centre"},
+        "fill": {"solid": [0.92, 0.92, 0.92, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 50, "angle": 120, "distance": 0.04, "softness": 0.35},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "fade", "inFrames": 15, "outFrames": 15},
+          "pageIn": {"kind": "fade", "frames": 15, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 15, "ease": "linear"}
+        },
+        "layout": {"lines": 2, "placement": {"anchor": "bottom", "marginX": 0.1, "marginY": 0.1, "maxWidth": 0.8, "safeZone": "none"}}
+      }
+    },
+    {
+      "id": "one-word-pop",
+      "kind": "captionTheme",
+      "name": "One Word Pop",
+      "tags": ["captions", "short-form"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Bold", "size": 0.09, "case": "upper", "tracking": 0, "leading": 1, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0.008},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 70, "angle": 120, "distance": 0.06, "softness": 0.1},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "cut", "inFrames": 0, "outFrames": 0},
+          "pageIn": {"kind": "cut", "frames": 0, "ease": "linear"},
+          "pageOut": {"kind": "cut", "frames": 0, "ease": "linear"},
+          "wordIn": {"kind": "scaleBounce", "frames": 6, "ease": "out", "amount": 20, "future": "hidden"}
+        },
+        "layout": {"lines": 1, "wordsPerPage": 1}
+      }
+    },
+    {
+      "id": "documentary",
+      "kind": "captionTheme",
+      "name": "Documentary",
+      "tags": ["captions", "subtitle"],
+      "theme": {
+        "text": {"font": "Noto Serif", "fontStyle": "Regular", "size": 0.04, "case": "asSpoken", "tracking": 0, "leading": 1.2, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0.0025},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 55, "angle": 120, "distance": 0.04, "softness": 0.15},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "fade", "inFrames": 4, "outFrames": 4},
+          "pageIn": {"kind": "fade", "frames": 4, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 4, "ease": "linear"}
+        }
+      }
+    },
+    {
+      "id": "subtitle-box",
+      "kind": "captionTheme",
+      "name": "Subtitle Box",
+      "tags": ["captions", "subtitle"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Medium", "size": 0.042, "case": "asSpoken", "tracking": 0, "leading": 1.25, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0},
+        "shadow": {"on": false, "colour": [0, 0, 0, 1], "opacity": 55, "angle": 120, "distance": 0.05, "softness": 0.12},
+        "background": {"kind": "lines", "colour": [0, 0, 0, 1], "opacity": 60, "padding": 0.22, "radius": 0.08, "offset": [0, 0]},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "fade", "inFrames": 3, "outFrames": 3},
+          "pageIn": {"kind": "fade", "frames": 3, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 3, "ease": "linear"}
+        },
+        "layout": {"lines": 2}
+      }
+    },
+    {
+      "id": "highlighter",
+      "kind": "captionTheme",
+      "name": "Highlighter",
+      "tags": ["captions", "short-form"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Bold", "size": 0.055, "case": "upper", "tracking": 0, "leading": 1.2, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0},
+        "shadow": {"on": true, "colour": [0, 0, 0, 1], "opacity": 60, "angle": 120, "distance": 0.05, "softness": 0.1},
+        "background": {"kind": "none", "colour": [0, 0, 0, 1], "opacity": 100, "padding": 0.14, "radius": 0.22, "offset": [0, 0]},
+        "active": {"kind": "box", "colour": [0.49, 0.3, 1, 1], "scale": 115},
+        "animation": {
+          "page": {"preset": "pop", "inFrames": 4, "outFrames": 2},
+          "pageIn": {"kind": "pop", "frames": 4, "ease": "linear"},
+          "pageOut": {"kind": "fade", "frames": 2, "ease": "linear"}
+        },
+        "layout": {"lines": 2, "wordsPerPage": 4}
+      }
+    },
+    {
+      "id": "bold-box",
+      "kind": "captionTheme",
+      "name": "Bold Box",
+      "tags": ["captions", "short-form"],
+      "theme": {
+        "text": {"font": "Inter", "fontStyle": "Bold", "size": 0.05, "case": "asSpoken", "tracking": 0, "leading": 1.15, "align": "centre"},
+        "fill": {"solid": [1, 1, 1, 1]},
+        "stroke": {"colour": [0, 0, 0, 1], "width": 0},
+        "shadow": {"on": false, "colour": [0, 0, 0, 1], "opacity": 55, "angle": 120, "distance": 0.05, "softness": 0.12},
+        "background": {"kind": "block", "colour": [0.86, 0.16, 0.27, 1], "opacity": 100, "padding": 0.3, "radius": 0.12, "offset": [0, 0]},
+        "active": {"kind": "none"},
+        "animation": {
+          "page": {"preset": "slideUp", "inFrames": 6, "outFrames": 4},
+          "pageIn": {"kind": "slideUp", "frames": 6, "ease": "in"},
+          "pageOut": {"kind": "fade", "frames": 4, "ease": "linear"}
+        },
+        "layout": {"lines": 2}
+      }
+    }
+  ]
+}

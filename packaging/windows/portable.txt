@@ -1,0 +1,16 @@
+Hollistic portable mode
+
+While this file sits next to effectcraft.exe, Hollistic keeps its settings, keyboard shortcuts,
+crash-recovery files and logs in the HollisticData folder beside it instead of
+%APPDATA%\Hollistic. Copy the whole folder to move Hollistic with its settings.
+
+The caches (finished preview frames, audio waveforms, converted audio) go to HollisticData\Cache
+too, unless you choose other folders in Edit > Preferences > Disk. That folder can grow up to the
+disk cache limit: a tenth of the free space on the drive this folder is on, at most 30 GB (Edit >
+Preferences > Disk > Maximum Disk Cache Size). Empty it with Edit > Purge > All Disk Cache... or
+Empty Disk Cache on that page; it is always safe, the files are made again when needed. A copy
+of this folder taken to another PC can keep its Cache folder: what doesn't match is rebuilt.
+
+Delete this file to use the normal per-user settings folder (%APPDATA%\Hollistic) instead.
+If HollisticData can't be written (for example on a read-only drive), Hollistic logs a
+warning and uses %APPDATA%\Hollistic instead.

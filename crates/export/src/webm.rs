@@ -1,0 +1,758 @@
+//! WebM output (VP9 video, optional VP9 alpha, Opus audio) and audio-only WAV / AIFF.
+//!
+//! The WebM container is written from the Matroska / WebM specifications (IETF RFC 8794 EBML,
+//! the Matroska element registry and the WebM container guidelines): EBML header, Segment
+//! (size patched at the end), Info, Tracks and one Cluster per 16 frames. Video frames are
+//! SimpleBlocks; with alpha (Channels: RGB + Alpha) each frame is a BlockGroup whose
+//! BlockAdditional (BlockAddID 1) carries a second VP9 frame coding the alpha channel as luma,
+//! with `AlphaMode` 1 on the track, as WebM defines. VP9 comes from `craft_video::vp9` (key
+//! frames every two seconds, inter frames between them: SimpleBlocks carry the key flag, inter
+//! BlockGroups a ReferenceBlock; the alpha stream's key frames line up with the colour stream's),
+//! Opus from `effectcraft-opusenc` (CELT, 48 kHz stereo, 20 ms packets,
+//! `CodecDelay` = pre-skip). WAV (RIFF, PCM or IEEE float) and AIFF (big-endian PCM, 80-bit
+//! extended sample rate; AIFF-C `fl32` for float) follow their published file layouts.
+
+use std::io::{Seek, SeekFrom, Write};
+
+use effectcraft_project::Comp;
+use effectcraft_project::render_queue::{AudioFormat, Channels};
+use effectcraft_time::{TICKS_PER_SECOND, Tick};
+
+use crate::encode::{mix, pcm_bytes};
+use crate::timings::Stage;
+use crate::{Cx, Report, Result, State, io, wants_audio};
+
+pub(crate) const OPUS_RATE: u32 = 48_000;
+
+/// Video frames per Cluster (the frames stream one by one, so a Cluster no longer
+/// follows the render batch; a fixed size keeps the file the same on every machine) ...
+pub(crate) const CLUSTER_FRAMES: u64 = 16;
+/// ... and at most this long, so every block's timestamp fits the Cluster's 16-bit offset.
+pub(crate) const CLUSTER_SPAN_MS: i64 = 30_000;
+
+// Element ids (with their length markers).
+pub(crate) const EBML: u32 = 0x1A45_DFA3;
+pub(crate) const SEGMENT: u32 = 0x1853_8067;
+pub(crate) const INFO: u32 = 0x1549_A966;
+pub(crate) const TRACKS: u32 = 0x1654_AE6B;
+pub(crate) const TRACK_ENTRY: u32 = 0xAE;
+pub(crate) const CLUSTER: u32 = 0x1F43_B675;
+
+pub(crate) fn id_bytes(id: u32) -> Vec<u8> {
+    let b = id.to_be_bytes();
+    let skip = b.iter().position(|x| *x != 0).unwrap_or(3);
+    b[skip..].to_vec()
+}
+
+/// EBML variable-size integer for an element data size (shortest form).
+pub(crate) fn vint(n: u64) -> Vec<u8> {
+    for len in 1..=8u32 {
+        let max = (1u64 << (7 * len)) - 2;
+        if n <= max {
+            let marked = n | (1u64 << (7 * len));
+            return marked.to_be_bytes()[8 - len as usize..].to_vec();
+        }
+    }
+    let mut v = vec![0x01];
+    v.extend_from_slice(&n.to_be_bytes()[1..]);
+    v
+}
+
+pub(crate) fn el(out: &mut Vec<u8>, id: u32, data: &[u8]) {
+    out.extend(id_bytes(id));
+    out.extend(vint(data.len() as u64));
+    out.extend_from_slice(data);
+}
+
+pub(crate) fn el_uint(out: &mut Vec<u8>, id: u32, v: u64) {
+    let b = v.to_be_bytes();
+    let skip = b.iter().position(|x| *x != 0).unwrap_or(7);
+    el(out, id, &b[skip..]);
+}
+
+pub(crate) fn el_float(out: &mut Vec<u8>, id: u32, v: f64) {
+    el(out, id, &v.to_be_bytes());
+}
+
+pub(crate) fn el_str(out: &mut Vec<u8>, id: u32, s: &str) {
+    el(out, id, s.as_bytes());
+}
+
+/// The video track's Matroska `Colour` element (RFC 9559) for `c`, limited range as every encoder
+/// here writes. A VP9 stream names only its matrix, so without it players took a Rec. 2020, P3,
+/// PQ or HLG render for BT.709; AV1 in WebM gets it too.
+pub(crate) fn el_colour(out: &mut Vec<u8>, c: crate::encode::Codes) {
+    let mut colour = vec![];
+    el_uint(&mut colour, 0x55B1, c.matrix.into()); // MatrixCoefficients
+    el_uint(&mut colour, 0x55B9, 1); // Range: broadcast (limited)
+    el_uint(&mut colour, 0x55BA, c.transfer.into()); // TransferCharacteristics
+    el_uint(&mut colour, 0x55BB, c.primaries.into()); // Primaries
+    el(out, 0x55B0, &colour);
+}
+
+/// A block payload: track number, timestamp relative to the cluster, flags, frame.
+fn block(track: u64, rel: i16, flags: u8, data: &[u8]) -> Vec<u8> {
+    let mut b = vint(track);
+    b.extend_from_slice(&rel.to_be_bytes());
+    b.push(flags);
+    b.extend_from_slice(data);
+    b
+}
+
+struct Frame {
+    ms: i64,
+    track: u64,
+    /// A key frame (VP9) or any audio packet.
+    key: bool,
+    /// Timestamp of the previous video frame (ReferenceBlock of inter frames).
+    prev_ms: Option<i64>,
+    data: Vec<u8>,
+    alpha: Option<Vec<u8>>,
+}
+
+fn cluster(frames: &mut [Frame]) -> Vec<u8> {
+    frames.sort_by_key(|f| (f.ms, f.track));
+    let base = frames.first().map_or(0, |f| f.ms);
+    let mut body = vec![];
+    el_uint(&mut body, 0xE7, base.max(0) as u64);
+    for f in frames.iter() {
+        let rel = (f.ms - base).clamp(i16::MIN as i64, i16::MAX as i64) as i16;
+        match &f.alpha {
+            None => el(&mut body, 0xA3, &block(f.track, rel, if f.key { 0x80 } else { 0x00 }, &f.data)),
+            Some(a) => {
+                let mut g = vec![];
+                el(&mut g, 0xA1, &block(f.track, rel, 0x00, &f.data));
+                if let (false, Some(p)) = (f.key, f.prev_ms) {
+                    // ReferenceBlock: a signed timestamp relative to this block (an inter frame).
+                    let d = (p - f.ms).clamp(i16::MIN as i64, -1) as i16;
+                    el(&mut g, 0xFB, &d.to_be_bytes());
+                }
+                let mut more = vec![];
+                el_uint(&mut more, 0xEE, 1);
+                el(&mut more, 0xA5, a);
+                let mut adds = vec![];
+                el(&mut adds, 0xA6, &more);
+                el(&mut g, 0x75A1, &adds);
+                el(&mut body, 0xA0, &g);
+            }
+        }
+    }
+    let mut out = vec![];
+    el(&mut out, CLUSTER, &body);
+    out
+}
+
+/// The Opus encoder of a WebM output: the module's channel count, bitrate and application.
+pub(crate) fn opus_encoder(job: &Cx) -> effectcraft_opusenc::OpusEncoder {
+    let channels = if job.output.audio_channels == 1 { 1 } else { 2 };
+    let app = match job.output.opus_application {
+        effectcraft_project::render_queue::OpusApplication::Audio => effectcraft_opusenc::Application::Audio,
+        effectcraft_project::render_queue::OpusApplication::Voip => effectcraft_opusenc::Application::Voip,
+    };
+    effectcraft_opusenc::OpusEncoder::with_application(channels, opus_bitrate(job.output), app)
+}
+
+/// The Opus bitrate (bit/s) a WebM's sound track is encoded at: the module's
+/// rate, 6–510 kbit/s (shared with Segment Movie Files).
+pub(crate) fn opus_bitrate(om: &effectcraft_project::render_queue::OutputModule) -> u32 {
+    om.opus_bitrate_kbps.clamp(6, 510) * 1000
+}
+
+pub(crate) async fn webm(job: &Cx<'_>, comp: &Comp, w: u32, h: u32, st: &mut State<'_>) -> Result<Report> {
+    if job.output.webm_codec == effectcraft_project::render_queue::WebmVideoCodec::Av1 {
+        return crate::webm_av1::webm_av1(job, comp, w, h, st).await;
+    }
+    let rate = job.settings.rate(comp);
+    let alpha = job.output.channels == Channels::Rgba;
+    let colour_channels = if job.output.channels == Channels::Alpha { Channels::Alpha } else { Channels::Rgb };
+    let quality = job.output.quality.clamp(1, 100);
+    let fps = rate.as_f64().max(1.0);
+    let cfg = craft_video::vp9::EncoderConfig {
+        width: w,
+        height: h,
+        quality,
+        full_range: false,
+        keyframe_interval: if job.output.keyframe_interval > 0 { job.output.keyframe_interval } else { (fps * 2.0).round().max(1.0) as u32 },
+        target_kbps: job.output.webm_target_kbps(), // shared with Segment Movie Files
+        frame_rate: fps,
+        loop_filter: true,
+    };
+    let mut color_enc = craft_video::vp9::Vp9Encoder::new(cfg.clone());
+    let mut alpha_enc = alpha.then(|| craft_video::vp9::Vp9Encoder::new(cfg.clone()));
+    let with_audio = wants_audio(job);
+    let opus_channels = if job.output.audio_channels == 1 { 1usize } else { 2 };
+    let mut opus = with_audio.then(|| opus_encoder(job));
+    let total = st.total;
+    let frame_ms = |k: u64| -> i64 { ((k as i128 * 1000 * rate.den as i128 + rate.num as i128 / 2) / rate.num as i128) as i64 };
+    let duration_ms = frame_ms(total) as f64;
+
+    let path = job.place(job.path, 1);
+    let mut file = job.create(&path)?;
+    // EBML header.
+    let mut head = vec![];
+    let mut eb = vec![];
+    el_uint(&mut eb, 0x4286, 1);
+    el_uint(&mut eb, 0x42F7, 1);
+    el_uint(&mut eb, 0x42F2, 4);
+    el_uint(&mut eb, 0x42F3, 8);
+    el_str(&mut eb, 0x4282, "webm");
+    el_uint(&mut eb, 0x4287, 4);
+    el_uint(&mut eb, 0x4285, 2);
+    el(&mut head, EBML, &eb);
+    // Segment with an 8-byte size patched at the end.
+    head.extend(id_bytes(SEGMENT));
+    let size_pos = head.len() as u64;
+    head.extend_from_slice(&[0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+    let seg_start = head.len() as u64;
+    let mut info = vec![];
+    el_uint(&mut info, 0x2AD7B1, 1_000_000);
+    el_float(&mut info, 0x4489, duration_ms);
+    el_str(&mut info, 0x4D80, "Hollistic");
+    el_str(&mut info, 0x5741, "Hollistic");
+    el(&mut head, INFO, &info);
+    let mut tracks = vec![];
+    let mut v = vec![];
+    el_uint(&mut v, 0xD7, 1);
+    el_uint(&mut v, 0x73C5, 1);
+    el_uint(&mut v, 0x83, 1);
+    el_uint(&mut v, 0x9C, 0);
+    el_str(&mut v, 0x86, "V_VP9");
+    el_uint(&mut v, 0x23E383, (1_000_000_000u128 * rate.den as u128 / rate.num.max(1) as u128) as u64);
+    if alpha {
+        el_uint(&mut v, 0x55EE, 1);
+    }
+    let mut video = vec![];
+    el_uint(&mut video, 0xB0, w as u64);
+    el_uint(&mut video, 0xBA, h as u64);
+    if alpha {
+        el_uint(&mut video, 0x53C0, 1);
+    }
+    el_colour(&mut video, crate::encode::output_codes(&job.project.settings, job.output.channels));
+    el(&mut v, 0xE0, &video);
+    el(&mut tracks, TRACK_ENTRY, &v);
+    if let Some(o) = &opus {
+        let mut a = vec![];
+        el_uint(&mut a, 0xD7, 2);
+        el_uint(&mut a, 0x73C5, 2);
+        el_uint(&mut a, 0x83, 2);
+        el_uint(&mut a, 0x9C, 0);
+        el_str(&mut a, 0x86, "A_OPUS");
+        el(&mut a, 0x63A2, &o.opus_head());
+        el_uint(&mut a, 0x56AA, o.pre_skip() as u64 * 1_000_000_000 / OPUS_RATE as u64);
+        el_uint(&mut a, 0x56BB, 80_000_000);
+        let mut au = vec![];
+        el_float(&mut au, 0xB5, OPUS_RATE as f64);
+        el_uint(&mut au, 0x9F, opus_channels as u64);
+        el(&mut a, 0xE1, &au);
+        el(&mut tracks, TRACK_ENTRY, &a);
+    }
+    el(&mut head, TRACKS, &tracks);
+    file.write_all(&head).map_err(io)?;
+    let mut seg_len = head.len() as u64 - seg_start;
+
+    // Audio: mixed in blocks, encoded in 20 ms packets.
+    let (span_start, span_end) = job.settings.span(comp);
+    let mut cursor = span_start.to_units_floor(OPUS_RATE as i64);
+    let mut pcm_left: Vec<f32> = vec![];
+    let mut packets = 0u64;
+    let mut audio_until = |until: Tick, frames: &mut Vec<Frame>, finish: bool| {
+        let Some(enc) = opus.as_mut() else { return };
+        let end = until.to_units_floor(OPUS_RATE as i64);
+        if end > cursor {
+            let n = (end - cursor) as usize;
+            let start = Tick(((cursor as i128 * TICKS_PER_SECOND as i128) / OPUS_RATE as i128) as i64);
+            let _t = job.time(Stage::AudioMix);
+            pcm_left.extend(mix(job, start, n, OPUS_RATE));
+            cursor = end;
+        }
+        let fs = effectcraft_opusenc::OpusEncoder::FRAME_SIZE * opus_channels;
+        if finish && !pcm_left.is_empty() {
+            // Pad the last packet (pre-skip + padding cover the encoder delay).
+            let pad = (fs - pcm_left.len() % fs) % fs + fs;
+            pcm_left.extend(std::iter::repeat_n(0.0, pad));
+        }
+        let _t = job.time(Stage::AudioEncode);
+        // Packets are read in place and the encoded samples dropped once: draining each packet
+        // from the front would shift the rest of the batch's audio every 20 ms.
+        for packet in pcm_left.chunks_exact(fs) {
+            let pkt = enc.encode_float(packet);
+            frames.push(Frame { ms: packets as i64 * 20, track: 2, key: true, prev_ms: None, data: pkt, alpha: None });
+            packets += 1;
+        }
+        pcm_left.drain(..pcm_left.len() / fs * fs);
+    };
+
+    // Frames render in parallel; the VP9 streams (inter-coded) encode in order, colour and
+    // alpha side by side. the frames stream in order (Cx::stream): each one is
+    // encoded and followed by its audio, and a Cluster is written every `CLUSTER_FRAMES`.
+    let render = |_: u64, img: &effectcraft_raster::Image| job.pixels(img, comp, if alpha { Channels::Rgba } else { colour_channels }, w, h);
+    let mut frames: Vec<Frame> = Vec::new();
+    let (mut in_cluster, mut cluster_ms) = (0u64, 0i64);
+    let ks: Vec<u64> = (0..total).collect();
+    job.stream(comp, &ks, render, |k, px| {
+        let (color, a) = {
+            let _t = job.time(Stage::Encode);
+            rayon::join(
+                || {
+                    let (y, u, vv) = craft_video::vp9::rgba_to_yuv420(&px, w, h, false);
+                    color_enc.encode_frame(&y, &u, &vv, false)
+                },
+                || {
+                    alpha_enc.as_mut().map(|ea| {
+                        let (y, u, vv) = craft_video::vp9::alpha_to_yuv420(&px, w, h);
+                        ea.encode_frame(&y, &u, &vv, false).data
+                    })
+                },
+            )
+        };
+        if in_cluster == 0 {
+            cluster_ms = frame_ms(k);
+        }
+        in_cluster += 1;
+        frames.push(Frame { ms: frame_ms(k), track: 1, key: color.key, prev_ms: (k > 0).then(|| frame_ms(k - 1)), data: color.data, alpha: a });
+        let last = k + 1 >= total;
+        let t_end = if last { span_end } else { job.settings.frame_time(comp, k + 1) };
+        audio_until(t_end, &mut frames, last);
+        if last || in_cluster >= CLUSTER_FRAMES || frame_ms(k + 1) - cluster_ms >= CLUSTER_SPAN_MS {
+            let _t = job.time(Stage::Mux);
+            let c = cluster(&mut frames);
+            file.write_all(&c).map_err(io)?;
+            seg_len += c.len() as u64;
+            frames.clear();
+            in_cluster = 0;
+        }
+        st.advance(1)
+    })
+    .await?;
+    if total == 0 {
+        let mut frames = vec![];
+        audio_until(span_end, &mut frames, true);
+        if !frames.is_empty() {
+            let c = cluster(&mut frames);
+            file.write_all(&c).map_err(io)?;
+            seg_len += c.len() as u64;
+        }
+    }
+    // Patch the Segment size.
+    let mut size = [0u8; 8];
+    size[0] = 0x01;
+    size[1..].copy_from_slice(&seg_len.to_be_bytes()[1..]);
+    file.seek(SeekFrom::Start(size_pos)).map_err(io)?;
+    file.write_all(&size).map_err(io)?;
+    file.seek(SeekFrom::End(0)).map_err(io)?;
+    let bytes = file.finish()?;
+    Ok(Report { path, frames: 0, width: w, height: h, seconds: 0.0, bytes, audio: with_audio, log: None, overflow: vec![], timings: None, notes: vec![] })
+}
+
+// ---------------------------------------------------------------- audio-only outputs
+
+fn ieee_extended(v: f64) -> [u8; 10] {
+    // 80-bit IEEE 754 extended precision (AIFF COMM sample rate).
+    let mut out = [0u8; 10];
+    if v <= 0.0 {
+        return out;
+    }
+    let e = v.log2().floor() as i32;
+    let mant = (v / 2f64.powi(e) * (1u64 << 63) as f64) as u64;
+    out[..2].copy_from_slice(&((e + 16383) as u16).to_be_bytes());
+    out[2..].copy_from_slice(&mant.to_be_bytes());
+    out
+}
+
+// WAV / AIFF stream to disk: the header is written first with the final sizes
+// (the sample count is known before the mix), then each one-second block's bytes as they are
+// mixed. One block of PCM in memory instead of the whole file twice; a file whose sizes don't fit
+// the headers' 32-bit fields is refused before anything renders.
+
+/// The message for a WAV / AIFF whose sizes don't fit its header.
+pub(crate) const TOO_LARGE: &str = "WAV / AIFF files can't be larger than 4 GB: shorten the span, lower the sample rate or bit depth, or export a movie";
+
+/// What a WAV or AIFF header says: known before the mix.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PcmFile {
+    pub sr: u32,
+    pub channels: u16,
+    pub fmt: AudioFormat,
+    pub aiff: bool,
+    /// Sample frames.
+    pub frames: u64,
+}
+
+impl PcmFile {
+    fn bytes_per_sample(&self) -> u16 {
+        match self.fmt {
+            AudioFormat::S16 => 2,
+            AudioFormat::S24 => 3,
+            AudioFormat::F32 => 4,
+        }
+    }
+
+    fn block_align(&self) -> u16 {
+        self.channels * self.bytes_per_sample()
+    }
+
+    /// PCM bytes (without the pad byte).
+    fn data_len(&self) -> u64 {
+        self.frames.saturating_mul(u64::from(self.block_align()))
+    }
+
+    /// The header with the final chunk sizes; [`TOO_LARGE`] when they don't fit 32 bits.
+    pub(crate) fn header(&self) -> Result<Vec<u8>> {
+        let too_large = || crate::ExportError::Unsupported(TOO_LARGE.into());
+        let data = self.data_len();
+        if data > u64::from(u32::MAX) {
+            return Err(too_large());
+        }
+        let pad = data % 2;
+        let sr = self.sr;
+        let (channels, bytes_per_sample, block_align) = (self.channels, self.bytes_per_sample(), self.block_align());
+        let mut out = vec![];
+        if self.aiff {
+            // AIFF-C (Apple, 1991) for float: a format version chunk, and the COMM chunk names the
+            // compression type and its Pascal-string name, padded to an even length.
+            let float = self.fmt == AudioFormat::F32;
+            let frames = u32::try_from(self.frames).map_err(|_| too_large())?;
+            let mut comm = vec![];
+            comm.extend_from_slice(&channels.to_be_bytes());
+            comm.extend_from_slice(&frames.to_be_bytes());
+            comm.extend_from_slice(&(bytes_per_sample * 8).to_be_bytes());
+            comm.extend_from_slice(&ieee_extended(sr as f64));
+            let mut fver = vec![];
+            if float {
+                const NAME: &[u8] = b"32-bit floating point";
+                comm.extend_from_slice(b"fl32");
+                comm.push(NAME.len() as u8);
+                comm.extend_from_slice(NAME);
+                if (1 + NAME.len()) % 2 == 1 {
+                    comm.push(0);
+                }
+                fver.extend_from_slice(b"FVER");
+                fver.extend_from_slice(&4u32.to_be_bytes());
+                // AIFC Version 1 (May 23, 1990, 2:40 pm).
+                fver.extend_from_slice(&0xA280_5140u32.to_be_bytes());
+            }
+            let ssnd_len = 8 + data;
+            let form = (4 + fver.len() as u64 + 8 + comm.len() as u64 + 8).checked_add(ssnd_len + pad).ok_or_else(too_large)?;
+            let form = u32::try_from(form).map_err(|_| too_large())?;
+            let ssnd_len = u32::try_from(ssnd_len).map_err(|_| too_large())?;
+            out.extend_from_slice(b"FORM");
+            out.extend_from_slice(&form.to_be_bytes());
+            out.extend_from_slice(if float { b"AIFC" } else { b"AIFF" });
+            out.extend_from_slice(&fver);
+            out.extend_from_slice(b"COMM");
+            out.extend_from_slice(&(comm.len() as u32).to_be_bytes());
+            out.extend_from_slice(&comm);
+            out.extend_from_slice(b"SSND");
+            out.extend_from_slice(&ssnd_len.to_be_bytes());
+            out.extend_from_slice(&[0; 8]);
+        } else {
+            // WAVE_FORMAT_PCM (1) or WAVE_FORMAT_IEEE_FLOAT (3).
+            let tag: u16 = if self.fmt == AudioFormat::F32 { 3 } else { 1 };
+            let riff = u32::try_from(36 + data + pad).map_err(|_| too_large())?;
+            let data = u32::try_from(data).map_err(|_| too_large())?;
+            out.extend_from_slice(b"RIFF");
+            out.extend_from_slice(&riff.to_le_bytes());
+            out.extend_from_slice(b"WAVEfmt ");
+            out.extend_from_slice(&16u32.to_le_bytes());
+            out.extend_from_slice(&tag.to_le_bytes());
+            out.extend_from_slice(&channels.to_le_bytes());
+            out.extend_from_slice(&sr.to_le_bytes());
+            out.extend_from_slice(&(sr * u32::from(block_align)).to_le_bytes());
+            out.extend_from_slice(&block_align.to_le_bytes());
+            out.extend_from_slice(&(bytes_per_sample * 8).to_le_bytes());
+            out.extend_from_slice(b"data");
+            out.extend_from_slice(&data.to_le_bytes());
+        }
+        Ok(out)
+    }
+
+    /// The whole file's size (header, PCM, pad byte).
+    pub(crate) fn file_len(&self) -> Result<u64> {
+        Ok(self.header()?.len() as u64 + self.data_len() + self.data_len() % 2)
+    }
+}
+
+/// The tick a block starting at sample `sample` is mixed from: `Tick::from_units` bumped up so
+/// that its first sample is exactly `sample` (G3, as `encode.rs`' audio loop rounds).
+pub(crate) fn block_start(sample: i64, sr: u32) -> Tick {
+    let t = Tick::from_units(sample, i64::from(sr));
+    if t.to_units_floor(i64::from(sr)) < sample { Tick(t.0.saturating_add(1)) } else { t }
+}
+
+/// Write `file` to `w`: the header, then one-second blocks from sample `start` (`block(tick, k)`
+/// gives the bytes of `k` sample frames), then the pad byte. `done(frames)` after every block.
+pub(crate) fn write_pcm(
+    w: &mut dyn Write,
+    file: &PcmFile,
+    start: i64,
+    mut block: impl FnMut(Tick, usize) -> Result<Vec<u8>>,
+    mut done: impl FnMut(u64) -> Result<()>,
+) -> Result<()> {
+    w.write_all(&file.header()?).map_err(io)?;
+    let step = u64::from(file.sr.max(1));
+    let align = usize::from(file.block_align());
+    let mut at = 0u64;
+    while at < file.frames {
+        let k = step.min(file.frames - at);
+        let sample = start.saturating_add(i64::try_from(at).unwrap_or(i64::MAX));
+        let mut bytes = block(block_start(sample, file.sr), k as usize)?;
+        // the header promised exactly `k` frames
+        bytes.resize(k as usize * align, 0);
+        w.write_all(&bytes).map_err(io)?;
+        at += k;
+        done(at)?;
+    }
+    if file.data_len() % 2 == 1 {
+        w.write_all(&[0]).map_err(io)?;
+    }
+    Ok(())
+}
+
+/// WAV or AIFF: the comp's audio over the render span (Audio Output: sample rate, mono/stereo,
+/// 16/24-bit integer or 32-bit float; plain AIFF has no float, so 32-bit float is AIFF-C `fl32`).
+pub(crate) fn audio_file(job: &Cx, comp: &Comp, aiff: bool, st: &mut State) -> Result<Report> {
+    let sr = job.output.audio_sample_rate.clamp(8_000, 192_000);
+    let channels = if job.output.audio_channels == 1 { 1u16 } else { 2 };
+    let fmt = job.output.audio_format;
+    let (span_start, span_end) = job.settings.span(comp);
+    let start = span_start.to_units_floor(sr as i64);
+    let end = span_end.to_units_floor(sr as i64);
+    let n = (end - start).max(0) as u64;
+    let file = PcmFile { sr, channels, fmt, aiff, frames: n };
+    // Refused before anything renders or a file is created.
+    let size = file.file_len()?;
+    let path = job.place(job.path, size);
+    let mut out = job.create(&path)?;
+    // Progress in frames.
+    let total_frames = st.total.max(1);
+    let mut reported = 0u64;
+    write_pcm(
+        &mut out,
+        &file,
+        start,
+        |t, k| {
+            // Timed for the export timings.
+            let buf = {
+                let _t = job.time(Stage::AudioMix);
+                mix(job, t, k, sr)
+            };
+            let _t = job.time(Stage::AudioEncode);
+            Ok(pcm_bytes(&buf, fmt, aiff))
+        },
+        |done| {
+            let now = (done.saturating_mul(total_frames) / n.max(1)).min(total_frames);
+            if now > reported && st.total > 0 {
+                st.advance(now - reported)?;
+                reported = now;
+            }
+            Ok(())
+        },
+    )?;
+    if reported < st.total {
+        st.advance(st.total - reported)?;
+    }
+    let bytes = out.finish()?;
+    Ok(Report { path, frames: 0, width: 0, height: 0, seconds: 0.0, bytes, audio: true, log: None, overflow: vec![], timings: None, notes: vec![] })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vints_and_ids() {
+        assert_eq!(vint(0), vec![0x80]);
+        assert_eq!(vint(126), vec![0xFE]);
+        assert_eq!(vint(127), vec![0x40, 0x7F]);
+        assert_eq!(id_bytes(0xA3), vec![0xA3]);
+        assert_eq!(id_bytes(EBML), vec![0x1A, 0x45, 0xDF, 0xA3]);
+        assert_eq!(ieee_extended(44100.0), [0x40, 0x0E, 0xAC, 0x44, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(ieee_extended(48000.0)[..4], [0x40, 0x0E, 0xBB, 0x80]);
+    }
+
+    // The streamed WAV / AIFF writer.
+
+    /// The writer in earlier versions (whole PCM in memory, then the file), kept as the oracle.
+    fn old_file(pcm: &[u8], sr: u32, channels: u16, fmt: AudioFormat, aiff: bool) -> Vec<u8> {
+        let bytes_per_sample: u16 = match fmt {
+            AudioFormat::S16 => 2,
+            AudioFormat::S24 => 3,
+            AudioFormat::F32 => 4,
+        };
+        let block_align = channels * bytes_per_sample;
+        let frames = (pcm.len() / block_align as usize) as u32;
+        let mut out = vec![];
+        if aiff {
+            let float = fmt == AudioFormat::F32;
+            let mut comm = vec![];
+            comm.extend_from_slice(&channels.to_be_bytes());
+            comm.extend_from_slice(&frames.to_be_bytes());
+            comm.extend_from_slice(&(bytes_per_sample * 8).to_be_bytes());
+            comm.extend_from_slice(&ieee_extended(sr as f64));
+            let mut fver = vec![];
+            if float {
+                const NAME: &[u8] = b"32-bit floating point";
+                comm.extend_from_slice(b"fl32");
+                comm.push(NAME.len() as u8);
+                comm.extend_from_slice(NAME);
+                if (1 + NAME.len()) % 2 == 1 {
+                    comm.push(0);
+                }
+                fver.extend_from_slice(b"FVER");
+                fver.extend_from_slice(&4u32.to_be_bytes());
+                fver.extend_from_slice(&0xA280_5140u32.to_be_bytes());
+            }
+            let ssnd_len = 8 + pcm.len();
+            out.extend_from_slice(b"FORM");
+            out.extend_from_slice(&((4 + fver.len() + 8 + comm.len() + 8 + ssnd_len + ssnd_len % 2) as u32).to_be_bytes());
+            out.extend_from_slice(if float { b"AIFC" } else { b"AIFF" });
+            out.extend_from_slice(&fver);
+            out.extend_from_slice(b"COMM");
+            out.extend_from_slice(&(comm.len() as u32).to_be_bytes());
+            out.extend_from_slice(&comm);
+            out.extend_from_slice(b"SSND");
+            out.extend_from_slice(&(ssnd_len as u32).to_be_bytes());
+            out.extend_from_slice(&[0; 8]);
+            out.extend_from_slice(pcm);
+            if ssnd_len % 2 == 1 {
+                out.push(0);
+            }
+        } else {
+            let tag: u16 = if fmt == AudioFormat::F32 { 3 } else { 1 };
+            out.extend_from_slice(b"RIFF");
+            out.extend_from_slice(&((36 + pcm.len() + pcm.len() % 2) as u32).to_le_bytes());
+            out.extend_from_slice(b"WAVEfmt ");
+            out.extend_from_slice(&16u32.to_le_bytes());
+            out.extend_from_slice(&tag.to_le_bytes());
+            out.extend_from_slice(&channels.to_le_bytes());
+            out.extend_from_slice(&sr.to_le_bytes());
+            out.extend_from_slice(&(sr * block_align as u32).to_le_bytes());
+            out.extend_from_slice(&block_align.to_le_bytes());
+            out.extend_from_slice(&(bytes_per_sample * 8).to_le_bytes());
+            out.extend_from_slice(b"data");
+            out.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+            out.extend_from_slice(pcm);
+            if pcm.len() % 2 == 1 {
+                out.push(0);
+            }
+        }
+        out
+    }
+
+    /// A deterministic signal: `k` frames of `channels` samples from block tick `t`.
+    fn signal(t: Tick, k: usize, sr: u32, channels: u16) -> Vec<f32> {
+        let s0 = t.to_units_floor(i64::from(sr));
+        (0..k as i64).flat_map(|i| (0..channels).map(move |c| (((s0 + i) * 7 + i64::from(c) * 3) % 200 - 100) as f32 / 101.0)).collect()
+    }
+
+    /// Counts the bytes of every write and keeps the largest.
+    #[derive(Default)]
+    struct Counting {
+        bytes: Vec<u8>,
+        largest: usize,
+        writes: usize,
+    }
+
+    impl Write for Counting {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.largest = self.largest.max(buf.len());
+            self.writes += 1;
+            self.bytes.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn wav_and_aiff_streamed_bytes_equal_the_old_writer() {
+        let sr = 8_000;
+        for aiff in [false, true] {
+            for fmt in [AudioFormat::S16, AudioFormat::S24, AudioFormat::F32] {
+                for channels in [1u16, 2] {
+                    // odd sample counts (the pad byte with 24-bit mono), more than one block, a
+                    // start that isn't 0
+                    for (start, frames) in [(0i64, 0u64), (3, 1), (1_001, 8_000), (12_345, 20_001)] {
+                        let file = PcmFile { sr, channels, fmt, aiff, frames };
+                        let mut w = Counting::default();
+                        let mut old_pcm = vec![];
+                        let mut progress = vec![];
+                        write_pcm(
+                            &mut w,
+                            &file,
+                            start,
+                            |t, k| {
+                                let b = pcm_bytes(&signal(t, k, sr, channels), fmt, aiff);
+                                old_pcm.extend_from_slice(&b);
+                                Ok(b)
+                            },
+                            |d| {
+                                progress.push(d);
+                                Ok(())
+                            },
+                        )
+                        .unwrap();
+                        let what = format!("aiff {aiff}, {fmt:?}, {channels} ch, {frames} frames from {start}");
+                        assert_eq!(w.bytes, old_file(&old_pcm, sr, channels, fmt, aiff), "{what}");
+                        assert_eq!(w.bytes.len() as u64, file.file_len().unwrap(), "{what}: the size given to the overflow check");
+                        assert_eq!(progress.last().copied().unwrap_or(0), frames, "{what}: progress reaches the end");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn blocks_start_on_their_first_sample() {
+        // G3: the block's tick selects exactly its first sample at every rate.
+        for sr in [8_000u32, 44_100, 48_000, 96_000, 192_000] {
+            for sample in [0i64, 1, 44_099, 48_000, 1_234_567, 9_999_999] {
+                assert_eq!(block_start(sample, sr).to_units_floor(i64::from(sr)), sample, "{sr} Hz, sample {sample}");
+            }
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_long_export_writes_one_second_at_a_time() {
+        let (sr, channels, fmt) = (48_000u32, 2u16, AudioFormat::F32);
+        let file = PcmFile { sr, channels, fmt, aiff: false, frames: 60 * u64::from(sr) };
+        let mut w = Counting::default();
+        let mut blocks = 0;
+        write_pcm(
+            &mut w,
+            &file,
+            0,
+            |t, k| {
+                blocks += 1;
+                Ok(pcm_bytes(&signal(t, k, sr, channels), fmt, false))
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
+        let second = sr as usize * 8;
+        assert_eq!(blocks, 60);
+        assert!(w.largest <= second + 44, "the largest write is {} bytes, more than a second of PCM", w.largest);
+        assert_eq!(w.bytes.len(), 44 + 60 * second);
+    }
+
+    #[test]
+    #[allow(clippy::panic)]
+    fn oversized_headers_are_refused() {
+        // 192 kHz, 32-bit float stereo: 1.5 MB a second, 4 GB in about 46 minutes.
+        for aiff in [false, true] {
+            let ok = PcmFile { sr: 192_000, channels: 2, fmt: AudioFormat::F32, aiff, frames: 192_000 * 60 * 40 };
+            assert!(ok.header().is_ok(), "40 minutes fit");
+            let big = PcmFile { frames: 192_000 * 60 * 50, ..ok };
+            match big.header() {
+                Err(crate::ExportError::Unsupported(m)) => assert_eq!(m, TOO_LARGE),
+                other => panic!("50 minutes must be refused, got {other:?}"),
+            }
+            // just over: the data fits u32, the RIFF / FORM size doesn't
+            let edge = PcmFile { frames: u64::from(u32::MAX) / 8, ..ok };
+            assert!(edge.header().is_err(), "aiff {aiff}: the container size would wrap");
+        }
+    }
+}

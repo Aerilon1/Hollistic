@@ -1,0 +1,8 @@
+asset:        icon.png
+title:        eframe default window icon (the egui logo)
+author:       Emil Ernerfeldt and the egui contributors
+source:       https://github.com/storytold/egui/blob/6d518fc799681571963842f95b55a6b68431b15a/crates/eframe/data/icon.png
+license:      MIT OR Apache-2.0
+license-file: vendor/egui/LICENSE-MIT, vendor/egui/LICENSE-APACHE
+added:        2026-11-16 by EffectCraft contributors
+notes:        Unmodified file of the vendored egui fork (vendor/egui/SOURCE.md), embedded by eframe with include_bytes! as the window icon used when an app sets none.

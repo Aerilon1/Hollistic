@@ -1,0 +1,61 @@
+[package]
+name = "effectcraft-regress"
+description = "the regression suite and the install checkpoint gate (`effectcraft-regress gate`)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "effectcraft-regress"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+# The workflow harness: a headless session over the real command path, deterministic
+# stand-ins in the AI slots, procedural media and the reference store.
+effectcraft-automation = { workspace = true }
+effectcraft-captions = { workspace = true }
+effectcraft-effects = { workspace = true }
+effectcraft-engine = { workspace = true }
+effectcraft-host = { workspace = true }
+effectcraft-media = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-raster = { workspace = true }
+effectcraft-render = { workspace = true }
+effectcraft-time = { workspace = true }
+image = { workspace = true }
+sha2 = { workspace = true }
+tiny-skia = { workspace = true }
+# The GPU tier's child process: the real ML worker (the CLI's wiring), the GPU
+# compositor, and a `wgpu` adapter enumeration for the machine id (no edit in upstream's `gpu`).
+effectcraft-aibridge = { workspace = true }
+effectcraft-gpu = { workspace = true }
+effectcraft-ml-protocol = { workspace = true }
+pollster = { workspace = true }
+wgpu = { workspace = true }
+# The export matrix: `rustfft` for the STFT spectral distance of decoded audio, and
+# `effectcraft-nvcodec` only to ask whether NVENC exists (the NVENC workflow SKIPs without it).
+rustfft = { workspace = true }
+effectcraft-nvcodec = { path = "../../native/nvcodec" }
+# "streaming = serial": the export pipeline's switches and in-memory exports.
+effectcraft-export = { workspace = true }
+# `perf`: the real app (`EffectcraftApp`) stepped headless in an egui_kittest
+# harness (wgpu for `--gpu`), with a fake audio device and a fake vsync. All already in Cargo.lock
+# (ui-egui's tests use them).
+effectcraft-ui-egui = { workspace = true }
+egui = { workspace = true }
+eframe = { workspace = true }
+egui_kittest = { workspace = true, features = ["eframe", "wgpu"] }
+# `install` / `prune-build`: the build date and the last-build.json time (the workspace's chrono, not hand-rolled calendar math).
+chrono = { workspace = true }
+# `runtime --sync` extracts DLLs from wheels (zip files) with the workspace's miniz_oxide (no zip crate).
+miniz_oxide = { workspace = true }
+# Hollistic: `export-memory` reads the process's memory as the desktop host's pressure reader does.
+sysinfo = { version = "=0.37.2", default-features = false, features = ["system"] }

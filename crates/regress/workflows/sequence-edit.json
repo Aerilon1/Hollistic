@@ -1,0 +1,190 @@
+{
+  "about": "W2: an Edit-view sequence of three bars clips (23.976, 30 and 60 fps, each a precomp of its PNG sequence and its WAV tone, so a clip has picture and sound) cut with every clip edit, then undone and redone. Comp frames are 1001/24000 s (the sequence is 23.976 fps). The edit lists in the checks are worked out by hand from the steps (each segment's `why`), not read back from the engine. GPU tier (0290): the same steps on the GPU compositor, no AI; its frames are compared with the CPU tier's references at the GPU thresholds (R2), plus the barcode and structure checks, so the GPU compositor is checked against the CPU one.",
+  "tiers": ["cpu", "gpu"],
+  "gpu": {"references": "cpu"},
+  "dx12": true,
+  "media": [
+    {"as": "c0", "generator": "bars_clip", "params": {"n": 0, "fps": 23.976, "seconds": 2}},
+    {"as": "c1", "generator": "bars_clip", "params": {"n": 1, "fps": 30, "seconds": 2}},
+    {"as": "c2", "generator": "bars_clip", "params": {"n": 2, "fps": 60, "seconds": 2}}
+  ],
+  "steps": [
+    {"cmd": "prefs.set", "params": {"key": "editing.blendMismatched", "value": false}, "why": "Hollistic blends clips of another frame rate by default (Smooth Motion); the barcode checks need each comp frame to show one whole source frame"},
+    {"cmd": "file.import", "params": {"paths": ["$c0.first"], "sequence": true, "frameRate": 23.976}, "as": "v0"},
+    {"cmd": "file.import", "params": {"paths": ["$c0.wav"]}, "as": "a0"},
+    {"cmd": "file.import", "params": {"paths": ["$c1.first"], "sequence": true, "frameRate": 30}, "as": "v1"},
+    {"cmd": "file.import", "params": {"paths": ["$c1.wav"]}, "as": "a1"},
+    {"cmd": "file.import", "params": {"paths": ["$c2.first"], "sequence": true, "frameRate": 60}, "as": "v2"},
+    {"cmd": "file.import", "params": {"paths": ["$c2.wav"]}, "as": "a2"},
+    {"cmd": "comp.new", "params": {"name": "Clip 0", "width": 320, "height": 180, "frameRate": 23.976, "duration": 2.002}, "as": "p0"},
+    {"cmd": "layer.addItem", "params": {"comp": "$p0.comp", "item": "$v0.items.0"}},
+    {"cmd": "layer.addItem", "params": {"comp": "$p0.comp", "item": "$a0.items.0"}},
+    {"cmd": "comp.new", "params": {"name": "Clip 1", "width": 320, "height": 180, "frameRate": 30, "duration": 2}, "as": "p1"},
+    {"cmd": "layer.addItem", "params": {"comp": "$p1.comp", "item": "$v1.items.0"}},
+    {"cmd": "layer.addItem", "params": {"comp": "$p1.comp", "item": "$a1.items.0"}},
+    {"cmd": "comp.new", "params": {"name": "Clip 2", "width": 320, "height": 180, "frameRate": 60, "duration": 2}, "as": "p2"},
+    {"cmd": "layer.addItem", "params": {"comp": "$p2.comp", "item": "$v2.items.0"}},
+    {"cmd": "layer.addItem", "params": {"comp": "$p2.comp", "item": "$a2.items.0"}},
+    {"cmd": "sequence.fromFootage", "params": {"item": "$p0.comp"}, "as": "seq"},
+    {"cmd": "sequence.settings", "params": {"comp": "$seq.comp", "ripple": "track"}},
+    {"cmd": "clip.add", "params": {"comp": "$seq.comp", "item": "$p1.comp", "lane": 0, "time": 2.002, "mode": "overwrite"}, "as": "k1"},
+    {"cmd": "clip.add", "params": {"comp": "$seq.comp", "item": "$p2.comp", "lane": 0, "time": 4.004, "mode": "overwrite"}, "as": "k2"},
+    {"cmd": "clip.add", "params": {"comp": "$seq.comp", "item": "$p0.comp", "lane": 0, "time": 6.006, "mode": "overwrite"}, "as": "k3"},
+    {"checkpoint": "assembled", "render": {"comp": "$seq.comp", "frames": [0, 50, 100, 150], "audio": {"tones": [293.3333, 440, 660, 880, 1760]}}, "checks": [
+      {"frameCount": 192},
+      {"hook": "edit_list", "args": {"fps": [24000, 1001], "amplitude": 0.3, "hardCuts": [48, 96, 144], "segments": [
+        {"from": 0, "to": 48, "clip": 0, "srcFps": [24000, 1001], "start": 0, "tone": 440, "why": "sequence.fromFootage: clip 0 at 0, 23.976 on 23.976 (every source frame once)"},
+        {"from": 48, "to": 96, "clip": 1, "srcFps": [30, 1], "start": 48, "tone": 660, "why": "clip.add: clip 1 (30 fps) at 2.002 s"},
+        {"from": 96, "to": 144, "clip": 2, "srcFps": [60, 1], "start": 96, "tone": 880, "why": "clip.add: clip 2 (60 fps) at 4.004 s"},
+        {"from": 144, "to": 192, "clip": 0, "srcFps": [24000, 1001], "start": 144, "tone": 440, "why": "clip.add: clip 0 again at 6.006 s"}
+      ]}}
+    ]},
+    {"cmd": "clip.split", "params": {"comp": "$seq.comp", "layers": ["$k1.layer"], "time": 3.003}, "as": "sp"},
+    {"cmd": "clip.rippleDelete", "params": {"comp": "$seq.comp", "layers": ["$k1.layer"]}},
+    {"cmd": "clip.trim", "params": {"comp": "$seq.comp", "layers": ["$k2.layer"], "edge": "out", "delta": -0.5005}},
+    {"cmd": "clip.roll", "params": {"comp": "$seq.comp", "layers": ["$k2.layer"], "delta": 0.25025}},
+    {"cmd": "clip.slip", "params": {"comp": "$seq.comp", "layers": ["$k3.layer"], "delta": 0.125125}},
+    {"cmd": "clip.transition", "params": {"comp": "$seq.comp", "layer": "$k2.layer", "kind": "dissolve", "curve": "linear", "length": 0.333667}},
+    {"cmd": "clip.stretch", "params": {"comp": "$seq.comp", "layers": ["$k2.layer"], "edge": "out", "delta": -0.876}},
+    {"cmd": "clip.stretch", "params": {"comp": "$seq.comp", "layers": ["$seq.layer"], "edge": "out", "delta": 1.001}},
+    {"cmd": "clip.fade", "params": {"comp": "$seq.comp", "layers": ["$k3.layer"], "edge": "out", "length": 0.5005, "curve": "linear"}},
+    {"cmd": "clip.gain", "params": {"comp": "$seq.comp", "layers": ["$sp.0"], "db": -6}},
+    {"cmd": "clip.detachAudio", "params": {"comp": "$seq.comp", "layers": ["$sp.0"]}, "as": "det"},
+    {"cmd": "sequence.info", "params": {"comp": "$seq.comp"}, "as": "info"},
+    {"checkpoint": "edited", "render": {"comp": "$seq.comp", "frames": [0, 40, 80, 92, 100, 120, 145, 150], "audio": {"tones": [293.3333, 440, 660, 880, 1760]}}, "checks": [
+      {"frameCount": 151},
+      {"eq": ["$info.clips.len", 5], "name": "detached audio is its own clip"},
+      {"eq": ["$det.audio.len", 1], "name": "detachAudio made one audio clip"},
+      {"hook": "edit_list", "args": {"fps": [24000, 1001], "amplitude": 0.3, "hardCuts": [72, 109], "anyVideo": [[88, 96], [139, 151]], "anyAudio": [[88, 96], [139, 151]], "segments": [
+        {"from": 0, "to": 72, "clip": 0, "srcFps": [24000, 1001], "start": 0, "speed": [2, 3], "tone": 440, "why": "clip 0, rate-stretched to 150 % (out edge +24 frames): source frame floor(2k/3), 293 Hz"},
+        {"from": 72, "to": 96, "clip": 1, "srcFps": [30, 1], "start": 48, "tone": 660, "gainDb": -6, "why": "clip 1's second half: split at 3.003 s, its first half ripple-deleted (-24 frames), pushed by the stretch (+24); -6 dB; its audio detached"},
+        {"from": 88, "to": 109, "clip": 2, "srcFps": [60, 1], "start": 88, "speed": [2, 1], "tone": 880, "why": "clip 2: out trimmed -12 frames, rolled +6, moved -8 by the dissolve, rate-stretched to 50 % (out edge -21 frames), then pushed +24: 1760 Hz"},
+        {"from": 109, "to": 151, "clip": 0, "srcFps": [24000, 1001], "start": 106, "tone": 440, "why": "clip 0 again: in rolled +6, slipped +3 frames, moved -8, -21 and +24 with the clips before it: source frame k - 106"}
+      ]}},
+      {"hook": "blend", "args": {"ranges": [
+        {"from": 88, "to": 96, "a": "$c1.colour", "b": "$c2.colour", "why": "the dissolve from clip 1 into clip 2 (8 frames, linear)"},
+        {"from": 139, "to": 151, "a": "$c0.colour", "b": [0, 0, 0], "why": "the fade out of the last clip (12 frames, linear)"}
+      ]}},
+      {"hook": "audio_blocks", "args": {"comp": "$seq.comp", "block": 1024, "rate": 48000, "from": 0, "to": 72, "name": "audio.blocks stretched"}},
+      {"hook": "audio_blocks", "args": {"comp": "$seq.comp", "block": 1024, "rate": 48000, "from": 72, "name": "audio.blocks"}},
+      {"hook": "streaming_serial", "args": {"comp": "$seq.comp", "formats": ["prores", "h264"]}, "why": "0560: the cut, stretched and dissolved sequence exported by the streaming pipeline, with fewer workers and in serial batches is the same bytes (video and PCM / AAC audio)"}
+    ]},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"cmd": "edit.undo"},
+    {"checkpoint": "undone", "render": {"comp": "$seq.comp", "frames": [0, 50, 100, 150], "audio": {"tones": [293.3333, 440, 660, 880, 1760]}}, "checks": [
+      {"hook": "same_as", "args": {"checkpoint": "assembled"}}
+    ]},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"cmd": "edit.redo"},
+    {"checkpoint": "redone", "render": {"comp": "$seq.comp", "frames": [0, 40, 80, 92, 100, 120, 145, 150], "audio": {"tones": [293.3333, 440, 660, 880, 1760]}}, "checks": [
+      {"hook": "same_as", "args": {"checkpoint": "edited"}}
+    ]},
+    {"cmd": "clip.copy", "params": {"comp": "$seq.comp", "layers": ["$k3.layer"]}},
+    {"cmd": "clip.pasteInsert", "params": {"comp": "$seq.comp", "time": 3.336667}, "as": "pi"},
+    {"cmd": "sequence.info", "params": {"comp": "$seq.comp"}, "as": "info2"},
+    {"cmd": "time.set", "params": {"time": 7.8}},
+    {"cmd": "layer.transform", "params": {"comp": "$seq.comp", "layers": ["$k3.layer"], "op": "reset", "keepOpacity": true}},
+    {"cmd": "sequence.info", "params": {"comp": "$seq.comp"}, "as": "info3"},
+    {"checkpoint": "paste-insert", "render": {"comp": "$seq.comp", "range": [0, 80], "frames": [0, 40, 76], "audio": {"tones": [293.3333, 440, 660, 880, 1760]}}, "checks": [
+      {"frameCount": 80},
+      {"eq": ["$pi.layers.len", 1], "name": "one joined clip pasted"},
+      {"eq": ["$info2.clips.len", 8], "name": "the detached clip split in picture and sound around the pasted clip"},
+      {"eq": ["$info3.handKeyed.len", 0], "name": "0060: Transform Reset (keepOpacity) on a faded clip leaves no hand-made Opacity key"},
+      {"hook": "edit_list", "args": {"fps": [24000, 1001], "amplitude": 0.3, "hardCuts": [72], "segments": [
+        {"from": 0, "to": 72, "clip": 0, "srcFps": [24000, 1001], "start": 0, "speed": [2, 3], "tone": 440, "why": "clip 0 as edited, before the insert point"},
+        {"from": 72, "to": 80, "clip": 1, "srcFps": [30, 1], "start": 48, "tone": 660, "gainDb": -6, "why": "0050: Paste Insert at comp frame 80 through clip 1's second half (audio detached): its head and its sound stay put"}
+      ]}}
+    ]},
+    {"cmd": "sequence.fromFootage", "params": {"item": "$p1.comp"}, "as": "seq2"},
+    {"cmd": "clip.add", "params": {"comp": "$seq2.comp", "item": "$p1.comp", "lane": 0, "time": 3, "mode": "overwrite"}, "as": "h2"},
+    {"cmd": "clip.holdLastFrame", "params": {"comp": "$seq2.comp", "layers": ["$seq2.layer"]}, "as": "hold"},
+    {"cmd": "sequence.info", "params": {"comp": "$seq2.comp"}, "as": "info4"},
+    {"checkpoint": "hold-last-frame", "render": {"comp": "$seq2.comp", "frames": [0, 59, 60, 75, 89, 90, 149], "audio": {"tones": [660]}}, "checks": [
+      {"frameCount": 150},
+      {"eq": ["$hold.layers.len", 1], "name": "0070: Hold Last Frame held one clip"},
+      {"eq": ["$info4.clips.len", 3], "name": "the held clip's sound is its own clip, and the second clip follows"},
+      {"hook": "edit_list", "args": {"fps": [30, 1], "amplitude": 0.3, "segments": [
+        {"from": 0, "to": 60, "clip": 1, "srcFps": [30, 1], "start": 0, "tone": 660, "why": "sequence.fromFootage: clip 1 (30 fps) at 0, 2 s"},
+        {"from": 60, "to": 90, "clip": 1, "srcFps": [30, 1], "hold": 59, "silent": true, "why": "0070: clip.holdLastFrame: source frame 59 (its last) held through the 30-frame gap to the next clip; the sound ends with the clip"},
+        {"from": 90, "to": 150, "clip": 1, "srcFps": [30, 1], "start": 90, "tone": 660, "why": "clip.add: clip 1 again at 3 s"}
+      ]}}
+    ]},
+    {"cmd": "layer.setSwitch", "params": {"comp": "$seq2.comp", "layers": ["$h2.layer"], "switch": "lock", "value": true}},
+    {"cmd": "clip.move", "params": {"comp": "$seq2.comp", "layers": ["$seq2.layer"], "delta": 0.5}, "expect_error": "locked clip", "why": "0080: a move onto the locked clip after it is refused (it stayed stacked under the overwrite)"},
+    {"cmd": "clip.trim", "params": {"comp": "$seq2.comp", "layers": ["$seq2.layer"], "edge": "out", "delta": 0.5, "ripple": true, "unlinked": true}, "expect_error": "locked clip", "why": "0080: a rippled out-edge trim into the locked clip is refused (the ripple leaves it, the clip ran over it)"},
+    {"cmd": "sequence.fromFootage", "params": {"item": "$p1.comp"}, "as": "seq3"},
+    {"cmd": "layer.timeReverse", "params": {"comp": "$seq3.comp", "layers": ["$seq3.layer"]}},
+    {"checkpoint": "reversed", "render": {"comp": "$seq3.comp", "frames": [0, 30, 59], "audio": {"tones": [660]}}, "checks": [
+      {"frameCount": 60},
+      {"hook": "edit_list", "args": {"fps": [30, 1], "amplitude": 0.3, "segments": [
+        {"from": 0, "to": 60, "clip": 1, "srcFps": [30, 1], "start": 0, "speed": [-1, 1], "last": 59, "tone": 660, "why": "0120: clip 1 reversed (layer.timeReverse): its in point shows the frame at the out point minus one comp frame (source frame 59) and the picture runs back, source frame 59 - k; its sound plays backwards, the same 660 Hz tone at its level (2620: the frames are judged now)"}
+      ]}},
+      {"hook": "audio_blocks", "args": {"comp": "$seq3.comp", "block": 1024, "rate": 48000, "name": "audio.blocks reversed"}}
+    ]},
+    {"cmd": "sequence.fromFootage", "params": {"item": "$p1.comp"}, "as": "seq4"},
+    {"cmd": "comp.settings", "params": {"comp": "$seq4.comp", "duration": 4}},
+    {"cmd": "layer.retimeToTime", "params": {"comp": "$seq4.comp", "layers": ["$seq4.layer"], "edge": "end", "time": 4}},
+    {"checkpoint": "remapped", "render": {"comp": "$seq4.comp", "frames": [0, 61, 119], "audio": {"tones": [330, 660]}}, "checks": [
+      {"frameCount": 120},
+      {"hook": "edit_list", "args": {"fps": [30, 1], "amplitude": 0.3, "segments": [
+        {"from": 0, "to": 120, "clip": 1, "srcFps": [30, 1], "start": 0, "speed": [1, 2], "tone": 660, "why": "0200: clip 1 (2 s) stretched to 4 s through Time Remap (layer.retimeToTime, 0190): source frame floor(k/2), and its sound follows the remap at half speed, 330 Hz"}
+      ]}},
+      {"hook": "audio_blocks", "args": {"comp": "$seq4.comp", "block": 1024, "rate": 48000, "name": "audio.blocks remapped"}}
+    ]},
+    {"cmd": "sequence.fromFootage", "params": {"item": "$p1.comp"}, "as": "seq5"},
+    {"cmd": "comp.open", "params": {"comp": "$seq5.comp"}},
+    {"cmd": "comp.addMarker", "params": {"comp": "$seq5.comp", "time": 0.5}},
+    {"cmd": "comp.addMarker", "params": {"comp": "$seq5.comp", "time": 1.5}},
+    {"cmd": "time.set", "params": {"time": 0}},
+    {"cmd": "time.nextMarker", "as": "mk1"},
+    {"cmd": "time.nextMarker", "as": "mk2"},
+    {"checkpoint": "markers", "render": {"comp": "$seq5.comp", "frames": [0, 15, 45]}, "checks": [
+      {"frameCount": 60},
+      {"eq": ["$mk1.time", 0.5], "name": "0180: Go to Next Marker lands on the first comp marker (0.5 s)"},
+      {"eq": ["$mk2.time", 1.5], "name": "0180: and the second Go to Next Marker on the next one (1.5 s)"}
+    ]},
+    {"cmd": "footage.setIn", "params": {"item": "$v0.items.0", "frame": 12}, "why": "0220: In / Out marks saved on the 23.976 clip's footage, the Footage panel closed"},
+    {"cmd": "footage.setOut", "params": {"item": "$v0.items.0", "frame": 35}},
+    {"cmd": "footage.makeSubclip", "params": {"item": "$v0.items.0"}, "as": "sub"},
+    {"cmd": "sequence.new", "params": {"name": "Marks", "width": 320, "height": 180, "frameRate": 23.976, "duration": 2.002}, "as": "seq6"},
+    {"cmd": "clip.add", "params": {"comp": "$seq6.comp", "item": "$v0.items.0", "lane": 0, "time": 0, "mode": "overwrite"}},
+    {"cmd": "clip.add", "params": {"comp": "$seq6.comp", "item": "$sub.item", "lane": 0, "time": 1.001, "mode": "overwrite"}},
+    {"checkpoint": "footage-marks", "render": {"comp": "$seq6.comp", "frames": [0, 11, 23, 24, 35, 47], "audio": {"tones": [440]}}, "checks": [
+      {"frameCount": 48},
+      {"eq": ["$sub.inFrame", 12], "name": "0220: Make Subclip keeps the marked In frame"},
+      {"eq": ["$sub.outFrame", 35], "name": "0220: and the marked Out frame"},
+      {"hook": "edit_list", "args": {"fps": [24000, 1001], "amplitude": 0.3, "segments": [
+        {"from": 0, "to": 24, "clip": 0, "srcFps": [24000, 1001], "start": -12, "silent": true, "why": "0220: clip.add of the marked footage (picture only): source frames 12-35 at comp 0-23"},
+        {"from": 24, "to": 48, "clip": 0, "srcFps": [24000, 1001], "start": 12, "silent": true, "why": "0220: clip.add of its subclip at 1.001 s: the same marked range, source frames 12-35 at comp 24-47"}
+      ]}}
+    ]},
+    {"cmd": "sequence.new", "params": {"name": "Lead-in", "width": 320, "height": 180, "frameRate": 30, "duration": 3}, "as": "seq7", "why": "0580: a sequence whose first clip starts after a 1 s gap"},
+    {"cmd": "clip.add", "params": {"comp": "$seq7.comp", "item": "$p1.comp", "lane": 0, "time": 1, "mode": "overwrite"}},
+    {"cmd": "renderQueue.add", "params": {"comp": "$seq7.comp"}, "as": "rq7"},
+    {"checkpoint": "lead-in", "render": {"comp": "$seq7.comp", "frames": [0, 15, 29, 30, 60, 89], "audio": {"tones": [660]}}, "checks": [
+      {"frameCount": 90},
+      {"eq": ["$rq7.frames", 90], "name": "0580: the sequence's export keeps its 1 s lead-in (decision 2: 0 s to the clip's end, 90 frames, not 60)"},
+      {"hook": "edit_list", "args": {"fps": [30, 1], "amplitude": 0.3, "segments": [
+        {"from": 30, "to": 90, "clip": 1, "srcFps": [30, 1], "start": 30, "tone": 660, "why": "0580: clip 1 (30 fps) at 1 s: its barcode from comp frame 30; frames 0-29 are the lead-in, the background with no barcode, and silent"}
+      ]}}
+    ]}
+  ]
+}

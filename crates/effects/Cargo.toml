@@ -1,0 +1,37 @@
+[package]
+name = "effectcraft-effects"
+description = "Effect registry (specs, parameters, categories) and CPU implementations of the effects library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-geom = { workspace = true }
+effectcraft-color = { workspace = true }
+effectcraft-keyframe = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-raster = { workspace = true }
+effectcraft-segment = { workspace = true }
+effectcraft-track = { workspace = true }
+# Numbers draws with the bundled fonts.
+effectcraft-text = { workspace = true }
+# Flow Retime's Motion Weighted / Cel Synth (dense flow and the synthesis).
+effectcraft-flow = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+# AI Upscale's f16 entries and its `upscale` disk kind.
+effectcraft-cachestore = { workspace = true }
+# The live spectrum analyser's real FFT.
+rustfft = { workspace = true }
+# Pitch Shift resamples back to the original length.
+effectcraft-resample = { workspace = true }
+chrono = { workspace = true }
+
+# Remove Background's frozen frames (16-bit grey PNGs in a sidecar folder).
+image = { workspace = true }

@@ -1,0 +1,18 @@
+[package]
+name = "effectcraft-sequence-edit"
+description = "the Edit view's clip logic below the engine: lanes and link groups, ripple, split and overlap resolution, locked-clip rules, Hold Last Frame planning and Audio Levels shifts (no Session, no commands)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-time = { workspace = true }
+effectcraft-keyframe = { workspace = true }
+effectcraft-project = { workspace = true }
+
+[dev-dependencies]
+effectcraft-color = { workspace = true }

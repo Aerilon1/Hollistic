@@ -1,0 +1,71 @@
+{
+  "about": "W5 W5, CPU tier; 0730): W1's and W2's projects survive the project lifecycle bit for bit. Each in its own part of the session: the workflow's steps are included (W1 up to its export steps, so nothing is exported; W2 to its end), then the `roundtrip` check captures every included checkpoint's sampled frames, the mixes of those with audio and every layer as saved, and compares them after undo-all to the empty project and redo-all, after Save As and reopening (from a new project), and after an auto-save into the run folder is reopened. Undo and redo come before the save: opening a project starts a new history (upstream's lifecycle QA does the same). Levels of Undo is raised to 99 (the most; the default is 32): the session has no settings store, so the user's settings are untouched. Editing W1 or W2 marks these checkpoints STALE.",
+  "tiers": ["cpu"],
+  "steps": [
+    {"cmd": "prefs.set", "params": {"key": "general.undoLevels", "value": 99}, "why": "every step of a part must stay undoable (the most the setting allows)"},
+
+    {"include": "animation-pipeline", "until": "captions", "why": "W1 to its export steps: the retime, depth, upscale and captions steps, no export"},
+    {"tool": "get_project", "params": {}, "as": "w1"},
+    {"checkpoint": "w1-built", "render": {"comp": "$comp.comp", "frames": [0, 61], "every": 60}, "checks": [
+      {"hook": "roundtrip", "args": {"capture": true, "workflow": "animation-pipeline"}}
+    ]},
+    {"tool": "undo", "params": {"steps": "$w1.undo.len"}, "as": "w1undo"},
+    {"tool": "get_project", "params": {}, "as": "w1empty"},
+    {"tool": "redo", "params": {"steps": "$w1.undo.len"}, "as": "w1redo"},
+    {"checkpoint": "w1-redone", "render": {"comp": "$comp.comp", "frames": [0, 61], "every": 60}, "checks": [
+      {"eq": ["$w1empty.items.len", 0], "name": "W1: undo-all leaves no items and no comps"},
+      {"eq": ["$w1undo.steps", "$w1.undo.len"], "name": "W1: every step undone"},
+      {"eq": ["$w1redo.steps", "$w1.undo.len"], "name": "W1: every step redone"},
+      {"hook": "roundtrip", "args": {"same_as": "w1-built", "workflow": "animation-pipeline"}}
+    ]},
+    {"cmd": "file.saveAs", "params": {"path": "${run.dir}/w5-w1.ecproj"}},
+    {"tool": "open_project", "params": {"new": true}},
+    {"cmd": "file.open", "params": {"path": "${run.dir}/w5-w1.ecproj"}, "as": "w1open"},
+    {"checkpoint": "w1-reopened", "render": {"comp": "$comp.comp", "frames": [0, 61], "every": 60}, "checks": [
+      {"eq": ["$w1open.repaired", []], "name": "W1: the saved file loads with no warnings"},
+      {"hook": "roundtrip", "args": {"same_as": "w1-built", "workflow": "animation-pipeline"}}
+    ]},
+    {"hook": "autosave_folder", "args": {"folder": "${run.dir}/autosave"}, "why": "the session field the MCP server sets (server.rs): auto-saves stay in the run folder"},
+    {"cmd": "file.autoSave", "params": {}, "as": "w1auto"},
+    {"cmd": "file.recoveryInfo", "params": {}, "as": "w1rec"},
+    {"tool": "open_project", "params": {"new": true}},
+    {"cmd": "file.open", "params": {"path": "$w1rec.latestOnDisk"}, "as": "w1recovered"},
+    {"checkpoint": "w1-recovered", "render": {"comp": "$comp.comp", "frames": [0, 61], "every": 60}, "checks": [
+      {"eq": ["$w1rec.latestOnDisk", "$w1auto.path"], "name": "W1: the auto-save is the latest on disk"},
+      {"eq": ["$w1recovered.repaired", []], "name": "W1: the auto-save loads with no warnings"},
+      {"hook": "roundtrip", "args": {"same_as": "w1-built", "workflow": "animation-pipeline"}}
+    ]},
+
+    {"tool": "open_project", "params": {"new": true}, "why": "W2's part starts from an empty project and a new history"},
+    {"include": "sequence-edit", "why": "W2 to its end (the lead-in item is queued, never rendered)"},
+    {"tool": "get_project", "params": {}, "as": "w2"},
+    {"checkpoint": "w2-built", "render": {"comp": "$seq.comp", "frames": [0, 100], "every": 48, "audio": true}, "checks": [
+      {"hook": "roundtrip", "args": {"capture": true, "workflow": "sequence-edit"}}
+    ]},
+    {"tool": "undo", "params": {"steps": "$w2.undo.len"}, "as": "w2undo"},
+    {"tool": "get_project", "params": {}, "as": "w2empty"},
+    {"tool": "redo", "params": {"steps": "$w2.undo.len"}, "as": "w2redo"},
+    {"checkpoint": "w2-redone", "render": {"comp": "$seq.comp", "frames": [0, 100], "every": 48, "audio": true}, "checks": [
+      {"eq": ["$w2empty.items.len", 0], "name": "W2: undo-all leaves no items and no comps"},
+      {"eq": ["$w2undo.steps", "$w2.undo.len"], "name": "W2: every step undone"},
+      {"eq": ["$w2redo.steps", "$w2.undo.len"], "name": "W2: every step redone"},
+      {"hook": "roundtrip", "args": {"same_as": "w2-built", "workflow": "sequence-edit"}}
+    ]},
+    {"cmd": "file.saveAs", "params": {"path": "${run.dir}/w5-w2.ecproj"}},
+    {"tool": "open_project", "params": {"new": true}},
+    {"cmd": "file.open", "params": {"path": "${run.dir}/w5-w2.ecproj"}, "as": "w2open"},
+    {"checkpoint": "w2-reopened", "render": {"comp": "$seq.comp", "frames": [0, 100], "every": 48, "audio": true}, "checks": [
+      {"eq": ["$w2open.repaired", []], "name": "W2: the saved file loads with no warnings"},
+      {"hook": "roundtrip", "args": {"same_as": "w2-built", "workflow": "sequence-edit"}}
+    ]},
+    {"cmd": "file.autoSave", "params": {}, "as": "w2auto"},
+    {"cmd": "file.recoveryInfo", "params": {}, "as": "w2rec"},
+    {"tool": "open_project", "params": {"new": true}},
+    {"cmd": "file.open", "params": {"path": "$w2rec.latestOnDisk"}, "as": "w2recovered"},
+    {"checkpoint": "w2-recovered", "render": {"comp": "$seq.comp", "frames": [0, 100], "every": 48, "audio": true}, "checks": [
+      {"eq": ["$w2rec.latestOnDisk", "$w2auto.path"], "name": "W2: the auto-save is the latest on disk"},
+      {"eq": ["$w2recovered.repaired", []], "name": "W2: the auto-save loads with no warnings"},
+      {"hook": "roundtrip", "args": {"same_as": "w2-built", "workflow": "sequence-edit"}}
+    ]}
+  ]
+}

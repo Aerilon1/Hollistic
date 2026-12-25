@@ -1,0 +1,7 @@
+asset:        animation.png
+title:        matte parity frame: an animation character over a drawn background
+author:       GDJ (Openclipart) for the character; EffectCraft contributors for the background
+source:       https://commons.wikimedia.org/wiki/File:Anime_girl_in_orange_shirt.svg (character); background original work
+license:      CC0-1.0 (character), MIT OR Apache-2.0 (background)
+added:        2026-10-11 by EffectCraft contributors
+notes:        Character rendered by Wikimedia at 500 px wide, scaled to 330 px high, composited with PIL over a drawn background.

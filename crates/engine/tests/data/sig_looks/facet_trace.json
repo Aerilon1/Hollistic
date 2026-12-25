@@ -1,0 +1,106 @@
+{
+  "looks": [
+    {
+      "id": "ec.stylize.facettrace/low-poly", "name": "Low Poly", "effect": "ec.stylize.facettrace", "version": 1, "tags": ["stylize", "geometric", "low poly"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "style", "value": {"t": "Enum", "v": 0}},
+        {"path": "detail", "value": {"t": "Scalar", "v": 900}},
+        {"path": "edgeFocus", "value": {"t": "Scalar", "v": 70}},
+        {"path": "fill", "value": {"t": "Enum", "v": 2}},
+        {"path": "shading", "value": {"t": "Scalar", "v": 45}},
+        {"path": "lightAngle", "value": {"t": "Scalar", "v": 135}}
+      ]
+    },
+    {
+      "id": "ec.stylize.facettrace/stained-glass", "name": "Stained Glass", "effect": "ec.stylize.facettrace", "version": 1, "tags": ["stylize", "geometric", "glass"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "style", "value": {"t": "Enum", "v": 1}},
+        {"path": "detail", "value": {"t": "Scalar", "v": 500}},
+        {"path": "edgeFocus", "value": {"t": "Scalar", "v": 40}},
+        {"path": "fill", "value": {"t": "Enum", "v": 0}},
+        {"path": "shading", "value": {"t": "Scalar", "v": 15}},
+        {"path": "stroke/width", "value": {"t": "Scalar", "v": 3}, "unit": "px"},
+        {"path": "stroke/colourMode", "value": {"t": "Enum", "v": 1}},
+        {"path": "stroke/colour", "value": {"t": "Color", "v": [0.04, 0.035, 0.03, 1.0]}}
+      ]
+    },
+    {
+      "id": "ec.stylize.facettrace/crystal", "name": "Crystal", "effect": "ec.stylize.facettrace", "version": 1, "tags": ["stylize", "geometric", "crystal"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "style", "value": {"t": "Enum", "v": 1}},
+        {"path": "detail", "value": {"t": "Scalar", "v": 2500}},
+        {"path": "edgeFocus", "value": {"t": "Scalar", "v": 85}},
+        {"path": "fill", "value": {"t": "Enum", "v": 2}},
+        {"path": "shading", "value": {"t": "Scalar", "v": 60}},
+        {"path": "lightAngle", "value": {"t": "Scalar", "v": 60}},
+        {"path": "stroke/width", "value": {"t": "Scalar", "v": 0.75}, "unit": "px"},
+        {"path": "stroke/colourMode", "value": {"t": "Enum", "v": 0}}
+      ]
+    },
+    {
+      "id": "ec.stylize.facettrace/wireframe", "name": "Wireframe", "effect": "ec.stylize.facettrace", "version": 1, "tags": ["stylize", "geometric", "lines"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "style", "value": {"t": "Enum", "v": 0}},
+        {"path": "detail", "value": {"t": "Scalar", "v": 1500}},
+        {"path": "edgeFocus", "value": {"t": "Scalar", "v": 75}},
+        {"path": "fillOpacity", "value": {"t": "Scalar", "v": 0}},
+        {"path": "stroke/width", "value": {"t": "Scalar", "v": 1.25}, "unit": "px"},
+        {"path": "stroke/colourMode", "value": {"t": "Enum", "v": 1}},
+        {"path": "stroke/colour", "value": {"t": "Color", "v": [0.9, 0.95, 1.0, 1.0]}},
+        {"path": "stroke/points", "value": {"t": "Scalar", "v": 2.5}, "unit": "px"}
+      ]
+    },
+    {
+      "id": "ec.stylize.facettrace/vector-poster", "name": "Vector Poster", "effect": "ec.stylize.facettrace", "version": 1, "tags": ["stylize", "posterize", "vector"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "style", "value": {"t": "Enum", "v": 2}},
+        {"path": "contours/mode", "value": {"t": "Enum", "v": 1}},
+        {"path": "contours/levels", "value": {"t": "Scalar", "v": 3}},
+        {"path": "contours/smoothness", "value": {"t": "Scalar", "v": 60}},
+        {"path": "fill", "value": {"t": "Enum", "v": 0}}
+      ]
+    },
+    {
+      "id": "ec.stylize.facettrace/build-on", "name": "Build-On", "effect": "ec.stylize.facettrace", "version": 1, "tags": ["stylize", "geometric", "animated", "reveal"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "style", "value": {"t": "Enum", "v": 0}},
+        {"path": "detail", "value": {"t": "Scalar", "v": 1200}},
+        {"path": "edgeFocus", "value": {"t": "Scalar", "v": 60}},
+        {"path": "shading", "value": {"t": "Scalar", "v": 30}},
+        {"path": "build/order", "value": {"t": "Enum", "v": 1}},
+        {"path": "build/progress", "value": {"t": "Scalar", "v": 0},
+         "keys": [
+           {"time": 0, "value": {"t": "Scalar", "v": 0}},
+           {"time": 254016000000, "value": {"t": "Scalar", "v": 100}}
+         ]},
+        {"path": "build/softness", "value": {"t": "Scalar", "v": 30}},
+        {"path": "build/in", "value": {"t": "Enum", "v": 0}}
+      ]
+    },
+    {
+      "id": "ec.stylize.facettrace/shatter", "name": "Shatter", "effect": "ec.stylize.facettrace", "version": 1, "tags": ["stylize", "geometric", "animated", "transition"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "style", "value": {"t": "Enum", "v": 0}},
+        {"path": "detail", "value": {"t": "Scalar", "v": 1500}},
+        {"path": "edgeFocus", "value": {"t": "Scalar", "v": 50}},
+        {"path": "shading", "value": {"t": "Scalar", "v": 35}},
+        {"path": "extrude/amount", "value": {"t": "Scalar", "v": 20}},
+        {"path": "shatter/progress", "value": {"t": "Scalar", "v": 0},
+         "keys": [
+           {"time": 0, "value": {"t": "Scalar", "v": 0}},
+           {"time": 508032000000, "value": {"t": "Scalar", "v": 100}}
+         ]},
+        {"path": "shatter/force", "value": {"t": "Scalar", "v": 150}, "unit": "px"},
+        {"path": "shatter/gravity", "value": {"t": "Scalar", "v": 250}, "unit": "px"},
+        {"path": "shatter/spin", "value": {"t": "Scalar", "v": 240}}
+      ]
+    }
+  ]
+}

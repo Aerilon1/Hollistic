@@ -1,0 +1,7 @@
+asset:        speech_a.wav
+title:        Speech fixture A (LibriSpeech dev-clean 1272-128104-0000 to 0003)
+author:       LibriVox volunteer reader (speaker 1272); corpus by V. Panayotov, G. Chen, D. Povey, S. Khudanpur
+source:       https://www.openslr.org/12 via https://huggingface.co/datasets/hf-internal-testing/librispeech_asr_dummy (clean/validation-00000-of-00001.parquet)
+license:      CC-BY-4.0
+added:        2026-10-10 by EffectCraft contributors
+notes:        Four utterances concatenated and stored as 16 kHz mono PCM16 by crates/ml/testdata/make_parity.py. The underlying LibriVox recordings are public domain.

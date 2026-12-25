@@ -1,0 +1,82 @@
+{
+  "looks": [
+    {
+      "id": "ec.generate.audiowaveform/podcast-audiogram", "name": "Podcast Audiogram", "effect": "ec.generate.audiowaveform", "version": 1,
+      "tags": ["audiogram", "podcast", "waveform", "visualizer"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "startPoint", "value": {"t": "Vec2", "v": [0.0, 0.45]}},
+        {"path": "endPoint", "value": {"t": "Vec2", "v": [1.0, 0.45]}},
+        {"path": "displayedSamples", "value": {"t": "Scalar", "v": 480}},
+        {"path": "maximumHeight", "value": {"t": "Scalar", "v": 150}, "unit": "px"},
+        {"path": "audioDuration", "value": {"t": "Scalar", "v": 1200}},
+        {"path": "thickness", "value": {"t": "Scalar", "v": 4}, "unit": "px"},
+        {"path": "softness", "value": {"t": "Scalar", "v": 30}},
+        {"path": "insideColor", "value": {"t": "Color", "v": [1.0, 1.0, 1.0, 1.0]}},
+        {"path": "outsideColor", "value": {"t": "Color", "v": [0.35, 0.7, 1.0, 1.0]}},
+        {"path": "displayOptions", "value": {"t": "Enum", "v": 0}}
+      ]
+    },
+    {
+      "id": "ec.generate.audiospectrum/music-reactive-bars", "name": "Music Reactive Bars", "effect": "ec.generate.audiospectrum", "version": 1,
+      "tags": ["background", "music reactive", "spectrum", "bars", "visualizer"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "startPoint", "value": {"t": "Vec2", "v": [0.02, 0.98]}},
+        {"path": "endPoint", "value": {"t": "Vec2", "v": [0.98, 0.98]}},
+        {"path": "startFrequency", "value": {"t": "Scalar", "v": 30}},
+        {"path": "endFrequency", "value": {"t": "Scalar", "v": 4000}},
+        {"path": "frequencyBands", "value": {"t": "Scalar", "v": 48}},
+        {"path": "maximumHeight", "value": {"t": "Scalar", "v": 240}, "unit": "px"},
+        {"path": "audioDuration", "value": {"t": "Scalar", "v": 120}},
+        {"path": "thickness", "value": {"t": "Scalar", "v": 18}, "unit": "px"},
+        {"path": "softness", "value": {"t": "Scalar", "v": 20}},
+        {"path": "insideColor", "value": {"t": "Color", "v": [1.0, 0.45, 0.85, 1.0]}},
+        {"path": "outsideColor", "value": {"t": "Color", "v": [0.25, 0.3, 1.0, 1.0]}},
+        {"path": "displayOptions", "value": {"t": "Enum", "v": 0}},
+        {"path": "durationAveraging", "value": {"t": "Bool", "v": true}}
+      ]
+    },
+    {
+      "id": "ec.generate.smoothspectrum/music-reactive-pulse", "name": "Music Reactive Pulse", "effect": "ec.generate.smoothspectrum", "version": 1,
+      "tags": ["background", "music reactive", "gradient", "pulse", "bass", "visualizer"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "layout", "value": {"t": "Enum", "v": 0}},
+        {"path": "startPoint", "value": {"t": "Vec2", "v": [0.0, 0.5]}},
+        {"path": "endPoint", "value": {"t": "Vec2", "v": [1.0, 0.5]}},
+        {"path": "side", "value": {"t": "Enum", "v": 2}},
+        {"path": "style", "value": {"t": "Enum", "v": 0}},
+        {"path": "startFrequency", "value": {"t": "Scalar", "v": 30}},
+        {"path": "endFrequency", "value": {"t": "Scalar", "v": 250}},
+        {"path": "frequencyBands", "value": {"t": "Scalar", "v": 8}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 100}},
+        {"path": "maximumHeight", "value": {"t": "Scalar", "v": 420}, "unit": "px"},
+        {"path": "minimumHeight", "value": {"t": "Scalar", "v": 60}, "unit": "px"},
+        {"path": "release", "value": {"t": "Scalar", "v": 400}},
+        {"path": "taperEnds", "value": {"t": "Scalar", "v": 0}},
+        {"path": "fillColor", "value": {"t": "Color", "v": [0.55, 0.25, 1.0, 1.0]}},
+        {"path": "fillOpacity", "value": {"t": "Scalar", "v": 70}},
+        {"path": "edgeSoftness", "value": {"t": "Scalar", "v": 260}, "unit": "px"}
+      ]
+    },
+    {
+      "id": "ec.generate.smoothspectrum/music-reactive-rings", "name": "Music Reactive Rings", "effect": "ec.generate.smoothspectrum", "version": 1,
+      "tags": ["background", "music reactive", "glow", "rings", "circle", "visualizer"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "layout", "value": {"t": "Enum", "v": 1}},
+        {"path": "center", "value": {"t": "Vec2", "v": [0.5, 0.5]}},
+        {"path": "radius", "value": {"t": "Scalar", "v": 260}, "unit": "px"},
+        {"path": "side", "value": {"t": "Enum", "v": 2}},
+        {"path": "style", "value": {"t": "Enum", "v": 1}},
+        {"path": "mirror", "value": {"t": "Enum", "v": 1}},
+        {"path": "frequencyBands", "value": {"t": "Scalar", "v": 96}},
+        {"path": "maximumHeight", "value": {"t": "Scalar", "v": 140}, "unit": "px"},
+        {"path": "lineColor", "value": {"t": "Color", "v": [0.35, 0.95, 1.0, 1.0]}},
+        {"path": "lineThickness", "value": {"t": "Scalar", "v": 6}, "unit": "px"},
+        {"path": "edgeSoftness", "value": {"t": "Scalar", "v": 24}, "unit": "px"}
+      ]
+    }
+  ]
+}

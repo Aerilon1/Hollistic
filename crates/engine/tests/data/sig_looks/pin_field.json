@@ -1,0 +1,135 @@
+{
+  "looks": [
+    {
+      "id": "ec.generate.pinfield/audio-lines", "name": "Audio Lines", "effect": "ec.generate.pinfield", "version": 2, "tags": ["3d", "music", "lines"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mapTo", "value": {"t": "Enum", "v": 8}},
+        {"path": "columns", "value": {"t": "Scalar", "v": 160}},
+        {"path": "rows", "value": {"t": "Scalar", "v": 40}},
+        {"path": "height", "value": {"t": "Scalar", "v": 260}, "unit": "px"},
+        {"path": "smoothing", "value": {"t": "Scalar", "v": 6}, "unit": "px"},
+        {"path": "colour", "value": {"t": "Enum", "v": 1}},
+        {"path": "gradientLow", "value": {"t": "Color", "v": [0.1, 0.35, 1.0, 1.0]}},
+        {"path": "gradientHigh", "value": {"t": "Color", "v": [1.0, 0.3, 0.75, 1.0]}},
+        {"path": "lineWidth", "value": {"t": "Scalar", "v": 2}, "unit": "px"},
+        {"path": "glow", "value": {"t": "Scalar", "v": 70}},
+        {"path": "glowRadius", "value": {"t": "Scalar", "v": 60}, "unit": "px"},
+        {"path": "depthFade", "value": {"t": "Scalar", "v": 60}},
+        {"path": "light", "value": {"t": "Scalar", "v": 20}},
+        {"path": "background", "value": {"t": "Enum", "v": 2}},
+        {"path": "camera/tilt", "value": {"t": "Scalar", "v": 28}}
+      ]
+    },
+    {
+      "id": "ec.generate.pinfield/luma-terrain", "name": "Luma Terrain", "effect": "ec.generate.pinfield", "version": 2, "tags": ["3d", "terrain", "wireframe"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "lines", "value": {"t": "Enum", "v": 2}},
+        {"path": "columns", "value": {"t": "Scalar", "v": 120}},
+        {"path": "rows", "value": {"t": "Scalar", "v": 68}},
+        {"path": "height", "value": {"t": "Scalar", "v": 220}, "unit": "px"},
+        {"path": "smoothing", "value": {"t": "Scalar", "v": 8}, "unit": "px"},
+        {"path": "lineWidth", "value": {"t": "Scalar", "v": 1.5}, "unit": "px"},
+        {"path": "depthFade", "value": {"t": "Scalar", "v": 45}},
+        {"path": "light", "value": {"t": "Scalar", "v": 80}},
+        {"path": "lightAngle", "value": {"t": "Scalar", "v": -60}},
+        {"path": "background", "value": {"t": "Enum", "v": 2}},
+        {"path": "camera/orbit", "value": {"t": "Scalar", "v": 20}},
+        {"path": "camera/tilt", "value": {"t": "Scalar", "v": 42}},
+        {"path": "camera/distance", "value": {"t": "Scalar", "v": 125}}
+      ]
+    },
+    {
+      "id": "ec.generate.pinfield/spectrum-wall", "name": "Spectrum Wall", "effect": "ec.generate.pinfield", "version": 2, "tags": ["3d", "music", "spectrum"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mapTo", "value": {"t": "Enum", "v": 7}},
+        {"path": "travel", "value": {"t": "Bool", "v": true}},
+        {"path": "travelSeconds", "value": {"t": "Scalar", "v": 3}},
+        {"path": "columns", "value": {"t": "Scalar", "v": 64}},
+        {"path": "rows", "value": {"t": "Scalar", "v": 60}},
+        {"path": "height", "value": {"t": "Scalar", "v": 420}, "unit": "px"},
+        {"path": "colour", "value": {"t": "Enum", "v": 1}},
+        {"path": "gradientLow", "value": {"t": "Color", "v": [0.0, 0.8, 0.6, 1.0]}},
+        {"path": "gradientHigh", "value": {"t": "Color", "v": [1.0, 0.9, 0.2, 1.0]}},
+        {"path": "lineWidth", "value": {"t": "Scalar", "v": 2.5}, "unit": "px"},
+        {"path": "glow", "value": {"t": "Scalar", "v": 40}},
+        {"path": "glowRadius", "value": {"t": "Scalar", "v": 40}, "unit": "px"},
+        {"path": "depthFade", "value": {"t": "Scalar", "v": 80}},
+        {"path": "light", "value": {"t": "Scalar", "v": 0}},
+        {"path": "background", "value": {"t": "Enum", "v": 2}},
+        {"path": "camera/orbit", "value": {"t": "Scalar", "v": -25}},
+        {"path": "camera/tilt", "value": {"t": "Scalar", "v": 22}},
+        {"path": "camera/distance", "value": {"t": "Scalar", "v": 150}}
+      ]
+    },
+    {
+      "id": "ec.generate.pinfield/point-cloud", "name": "Point Cloud", "effect": "ec.generate.pinfield", "version": 2, "tags": ["3d", "points", "particles"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 1}},
+        {"path": "columns", "value": {"t": "Scalar", "v": 192}},
+        {"path": "rows", "value": {"t": "Scalar", "v": 108}},
+        {"path": "height", "value": {"t": "Scalar", "v": 180}, "unit": "px"},
+        {"path": "noise", "value": {"t": "Scalar", "v": 12}, "unit": "px"},
+        {"path": "pointSize", "value": {"t": "Scalar", "v": 3}, "unit": "px"},
+        {"path": "glow", "value": {"t": "Scalar", "v": 50}},
+        {"path": "glowRadius", "value": {"t": "Scalar", "v": 30}, "unit": "px"},
+        {"path": "depthFade", "value": {"t": "Scalar", "v": 50}},
+        {"path": "light", "value": {"t": "Scalar", "v": 30}},
+        {"path": "camera/orbit", "value": {"t": "Scalar", "v": 30}},
+        {"path": "camera/tilt", "value": {"t": "Scalar", "v": 30}}
+      ]
+    },
+    {
+      "id": "ec.generate.pinfield/pin-screen", "name": "Pin Screen", "effect": "ec.generate.pinfield", "version": 2, "tags": ["3d", "pins", "metal"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 2}},
+        {"path": "pinShape", "value": {"t": "Enum", "v": 1}},
+        {"path": "pinSize", "value": {"t": "Scalar", "v": 80}},
+        {"path": "columns", "value": {"t": "Scalar", "v": 96}},
+        {"path": "rows", "value": {"t": "Scalar", "v": 54}},
+        {"path": "height", "value": {"t": "Scalar", "v": 140}, "unit": "px"},
+        {"path": "smoothing", "value": {"t": "Scalar", "v": 4}, "unit": "px"},
+        {"path": "colour", "value": {"t": "Enum", "v": 2}},
+        {"path": "solidColour", "value": {"t": "Color", "v": [0.72, 0.74, 0.78, 1.0]}},
+        {"path": "depthFade", "value": {"t": "Scalar", "v": 0}},
+        {"path": "light", "value": {"t": "Scalar", "v": 70}},
+        {"path": "lightAngle", "value": {"t": "Scalar", "v": -145}},
+        {"path": "specular", "value": {"t": "Scalar", "v": 55}},
+        {"path": "shininess", "value": {"t": "Scalar", "v": 40}},
+        {"path": "background", "value": {"t": "Enum", "v": 2}},
+        {"path": "camera/orbit", "value": {"t": "Scalar", "v": 15}},
+        {"path": "camera/tilt", "value": {"t": "Scalar", "v": 55}},
+        {"path": "camera/distance", "value": {"t": "Scalar", "v": 120}}
+      ]
+    },
+    {
+      "id": "ec.generate.pinfield/wire-mesh", "name": "Wire Mesh", "effect": "ec.generate.pinfield", "version": 2, "tags": ["3d", "wireframe", "terrain"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "mode", "value": {"t": "Enum", "v": 3}},
+        {"path": "meshStyle", "value": {"t": "Enum", "v": 0}},
+        {"path": "columns", "value": {"t": "Scalar", "v": 80}},
+        {"path": "rows", "value": {"t": "Scalar", "v": 45}},
+        {"path": "height", "value": {"t": "Scalar", "v": 200}, "unit": "px"},
+        {"path": "smoothing", "value": {"t": "Scalar", "v": 10}, "unit": "px"},
+        {"path": "colour", "value": {"t": "Enum", "v": 1}},
+        {"path": "gradientLow", "value": {"t": "Color", "v": [0.0, 0.55, 1.0, 1.0]}},
+        {"path": "gradientHigh", "value": {"t": "Color", "v": [0.4, 1.0, 0.85, 1.0]}},
+        {"path": "lineWidth", "value": {"t": "Scalar", "v": 1.5}, "unit": "px"},
+        {"path": "glow", "value": {"t": "Scalar", "v": 60}},
+        {"path": "glowRadius", "value": {"t": "Scalar", "v": 36}, "unit": "px"},
+        {"path": "depthFade", "value": {"t": "Scalar", "v": 70}},
+        {"path": "light", "value": {"t": "Scalar", "v": 40}},
+        {"path": "specular", "value": {"t": "Scalar", "v": 25}},
+        {"path": "background", "value": {"t": "Enum", "v": 2}},
+        {"path": "camera/orbit", "value": {"t": "Scalar", "v": -20}},
+        {"path": "camera/tilt", "value": {"t": "Scalar", "v": 32}},
+        {"path": "camera/distance", "value": {"t": "Scalar", "v": 130}}
+      ]
+    }
+  ]
+}

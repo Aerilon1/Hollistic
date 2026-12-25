@@ -1,0 +1,23 @@
+{
+  "about": "2458 (CPU tier): colour emoji in a title and a caption. Over a dark solid, a title \"🔥 Hot 🔥\" (Inter, white) and a caption \"Fire 🔥 here\" (the default caption theme) on the generated bars clip's sound: the emoji draw from the system's colour emoji font (Segoe UI Emoji on Windows: COLR v1 layers with gradients), not as flat white outlines; the letters keep their fill. The reference holds this machine's emoji font: a Windows update that redraws the emoji moves it (re-bless with the update named).",
+  "tiers": ["cpu"],
+  "media": [
+    {"as": "voice", "generator": "bars_clip", "params": {"n": 0, "fps": 30, "seconds": 2}}
+  ],
+  "steps": [
+    {"cmd": "comp.new", "params": {"name": "Emoji", "width": 320, "height": 180, "frameRate": 30, "duration": 2}, "as": "comp"},
+    {"cmd": "layer.newSolid", "params": {"comp": "$comp.comp", "name": "Back", "color": "#202833"}},
+    {"cmd": "layer.newText", "params": {"comp": "$comp.comp", "text": "🔥 Hot 🔥", "size": 48, "position": [160, 70]}, "as": "title"},
+    {"cmd": "file.import", "params": {"paths": ["$voice.wav"]}, "as": "wav"},
+    {"cmd": "layer.addItem", "params": {"comp": "$comp.comp", "item": "$wav.items.0"}, "as": "voiceLayer"},
+    {"cmd": "captions.setTranscript", "params": {"item": "$wav.items.0", "covered": [[0, 2]], "words": [
+      {"text": "Fire", "start": 0.2, "end": 0.5}, {"text": "🔥", "start": 0.55, "end": 0.8}, {"text": "here", "start": 0.85, "end": 1.6}
+    ]}},
+    {"cmd": "captions.addTrack", "params": {"comp": "$comp.comp", "mode": "long"}},
+    {"cmd": "captions.info", "params": {"comp": "$comp.comp"}, "as": "capInfo"},
+    {"checkpoint": "emoji", "why": "2458: the title's two fire emoji and the caption's one in colour at 1 s (every caption word shown)", "render": {"comp": "$comp.comp", "frames": [30], "range": [30, 31]}, "checks": [
+      {"size": [320, 180]},
+      {"eq": ["$capInfo.tracks.0.blocks.len", 1], "name": "one caption holds the three words"}
+    ]}
+  ]
+}

@@ -1,0 +1,24 @@
+[package]
+name = "effectcraft-cuts"
+description = "the pure parts of Remove Silence / Remove Filler Words, Auto Clip and Detect Objects: cut options, the silence envelope store, filler hits, Auto Clip's analysis store, detection helpers, Auto Reframe's analysis and bake keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-time = { workspace = true }
+effectcraft-keyframe = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-raster = { workspace = true }
+effectcraft-track = { workspace = true }
+effectcraft-effects = { workspace = true }
+effectcraft-captions = { workspace = true }
+# Auto Reframe's analysis reads the face model.
+effectcraft-segment = { workspace = true }
+# Detect Beats' marker labels.
+effectcraft-color = { workspace = true }
+rayon = { workspace = true }

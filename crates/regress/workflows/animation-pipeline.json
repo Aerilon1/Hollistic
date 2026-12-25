@@ -1,0 +1,134 @@
+{
+  "about": "CPU tier: flat-colour animation on 2's at 24 fps retimed into a 60 fps comp with in-betweens, upscaled 2x, captioned and exported to H.264. Every AI step runs on its deterministic stand-in (crates/regress/src/standins.rs); every step that takes a model names it. GPU tier (0290): the same pipeline at 960x540 with the real models (RIFE 4.25, Depth Anything v2 small, Compact 4x to 3840x2160), every model pinned; the captions stay CPU-only until speech media exists (0730, 1420).",
+  "tiers": ["cpu", "gpu"],
+  "requires": {"gpu": ["rife4.25-fp16", "compact-fp16"]},
+  "gpu": {"ai": {"model": "rife4.25"}},
+  "dx12": true,
+  "media": [
+    {"as": "animation", "generator": "animation_twos", "params": {"seconds": 2}, "gpu": {"width": 960, "height": 540}},
+    {"as": "voice", "generator": "bars_clip", "params": {"n": 0, "fps": 24, "seconds": 2}}
+  ],
+  "standins": {"words": [
+    {"text": "Hello", "start": 0.2, "end": 0.5},
+    {"text": "from", "start": 0.6, "end": 0.8},
+    {"text": "the", "start": 0.85, "end": 0.95},
+    {"text": "regression", "start": 1.0, "end": 1.5},
+    {"text": "suite", "start": 1.55, "end": 1.9}
+  ]},
+  "steps": [
+    {"cmd": "file.import", "params": {"paths": ["$animation.first"], "sequence": true, "frameRate": 24}, "as": "imp"},
+    {"cmd": "file.import", "params": {"paths": ["$voice.wav"]}, "as": "wav", "tiers": ["cpu"]},
+    {"cmd": "comp.new", "params": {"name": "Animation", "width": 320, "height": 180, "frameRate": 60, "duration": 2}, "as": "comp", "gpu": {"width": 960, "height": 540}},
+    {"cmd": "layer.addItem", "params": {"comp": "$comp.comp", "item": "$imp.items.0"}, "as": "layer"},
+    {"cmd": "layer.frameBlending", "params": {"comp": "$comp.comp", "layers": ["$layer.layer"], "mode": "ai"}},
+    {"checkpoint": "retime", "render": {"comp": "$comp.comp", "frames": [0, 1, 37, 61, 100]},
+     "why": "Hollistic: Flow Retime is gone; the in-betweens come from Layer > Frame Blending > AI Interpolation.",
+     "checks": [{"frameCount": 120}], "gpu": {"render": {"comp": "$comp.comp", "frames": [0, 1, 5, 37, 40, 60, 61, 100]}, "checks": [{"frameCount": 120}]}},
+    {"checkpoint": "depth", "render": {"comp": "$comp.comp", "frames": [0, 1, 37, 61, 100]},
+     "why": "Hollistic: the depth blur is gone (no depth maps); the frame before the upscale, under the name the upscale checks read.",
+     "checks": [], "gpu": {"render": {"comp": "$comp.comp", "frames": [0, 5, 40, 60, 100]}, "checks": []}},
+    {"cmd": "comp.upscale", "params": {"comp": "$comp.comp", "factor": 2, "ai": true, "model": "compact", "aiFactor": 2}, "as": "up", "gpu": {"factor": 4, "aiFactor": 4}},
+    {"checkpoint": "upscale", "render": {"comp": "$comp.comp", "frames": [0, 1, 37, 61, 100]}, "checks": [
+      {"size": [640, 360]},
+      {"eq": ["$up.footage.len", 1], "name": "AI Processing on the footage"},
+      {"hook": "upscale", "args": {"before": "depth", "factor": 2, "signature": 6}}
+    ], "gpu": {"checks": [
+      {"size": [3840, 2160]},
+      {"eq": ["$up.footage.len", 1], "name": "AI Processing on the footage"},
+      {"hook": "upscale", "args": {"before": "depth", "factor": 4, "signature": 6, "standin": false}}
+    ]}},
+    {"cmd": "layer.addItem", "params": {"comp": "$comp.comp", "item": "$wav.items.0"}, "as": "voiceLayer", "tiers": ["cpu"]},
+    {"cmd": "captions.generate", "params": {"comp": "$comp.comp", "layers": ["$voiceLayer.layer"], "mode": "long", "model": "large-v3-turbo", "language": "en", "wait": true}, "as": "capLong", "tiers": ["cpu"]},
+    {"cmd": "captions.generate", "params": {"comp": "$comp.comp", "layers": ["$voiceLayer.layer"], "mode": "short", "model": "large-v3-turbo", "language": "en", "wait": true}, "as": "cap", "tiers": ["cpu"]},
+    {"cmd": "captions.applyTheme", "params": {"comp": "$comp.comp", "theme": "punch", "target": "track"}, "as": "capTheme", "tiers": ["cpu"]},
+    {"cmd": "captions.setAnimation", "params": {"comp": "$comp.comp", "transition": {"kind": "pushUp", "frames": 6}}, "as": "capTransition", "tiers": ["cpu"]},
+    {"cmd": "captions.info", "params": {"comp": "$comp.comp"}, "as": "capInfo", "tiers": ["cpu"]},
+    {"checkpoint": "captions", "tiers": ["cpu"], "render": {"comp": "$comp.comp", "frames": [0, 15, 40, 70, 96, 100]},
+     "why": "0910: the captions use the Punch library theme (heavy upper-case Inter, thick outline, a supersized yellow spoken word, four words a page); the theme is copied into the track. 0930 (W1 captions transition between pages): the Punch track pushes one page up as the next rises in (Push Up, 6 frames); the pages overlap, so frame 96 shows both.", "checks": [
+      {"eq": ["$capTransition.track", "$capLong.track"], "name": "0930: the transition was set on the Punch track"},
+      {"eq": ["$capLong.words", 5], "name": "recognised words"},
+      {"eq": ["$capInfo.tracks.len", 1], "name": "0130: Long then Short keeps one caption track"},
+      {"eq": ["$capTheme.copied", true], "name": "0910: Punch was copied from the library"},
+      {"eq": ["$capInfo.tracks.0.theme", "punch"], "name": "0910: the track's theme is punch"},
+      {"eq": ["$capInfo.tracks.0.themes.punch.libraryId", "punch"], "name": "0910: the track theme's library id is punch"},
+      {"eq": ["$capInfo.tracks.0.mode", "short"], "name": "0130: the track is Short"},
+      {"eq": ["$cap.track", "$capLong.track"], "name": "0130: Short regenerated the Long track"},
+      {"eq": ["$standins.recognised.len", 1], "name": "one recognition"},
+      {"eq": ["$standins.recognised.0.model", "large-v3-turbo"], "name": "recogniser model"},
+      {"hook": "captions", "args": {"info": "$capInfo", "words": [
+        {"text": "HELLO", "start": 0.2}, {"text": "FROM", "start": 0.6}, {"text": "THE", "start": 0.85}, {"text": "REGRESSION", "start": 1.0}, {"text": "SUITE", "start": 1.55}
+      ]}},
+      {"hook": "caption_overlap", "args": {"info": "$capInfo", "fps": 60, "frames": 6}}
+    ]},
+    {"cmd": "captions.setAnimation", "params": {"comp": "$comp.comp", "transition": {"kind": "cut"}}, "tiers": ["cpu"]},
+    {"cmd": "effect.applyWithLook", "params": {"comp": "$comp.comp", "layers": ["$layer.layer"], "look": {"id": "ec.stylize.radiantglow/soft-halo", "name": "Soft Halo", "effect": "ec.stylize.radiantglow", "version": 1, "tags": ["glow", "soft"], "referenceHeight": 1080, "params": [{"path": "amount", "value": {"t": "Scalar", "v": 60}}, {"path": "radius", "value": {"t": "Scalar", "v": 120}, "unit": "px"}, {"path": "threshold", "value": {"t": "Scalar", "v": 0.7}}, {"path": "knee", "value": {"t": "Scalar", "v": 0.6}}, {"path": "falloff", "value": {"t": "Scalar", "v": 35}}]}}, "as": "exportLook"},
+    {"cmd": "renderQueue.add", "params": {"comp": "$comp.comp", "format": "h264", "encoder": "software", "output": "${run.work}/animation.mp4"}, "as": "rq"},
+    {"cmd": "renderQueue.render", "params": {"wait": true}, "as": "rendered"},
+    {"cmd": "file.import", "params": {"paths": ["${run.work}/animation.mp4"]}, "as": "mov"},
+    {"cmd": "comp.new", "params": {"name": "Export", "width": 640, "height": 360, "frameRate": 60, "duration": 2}, "as": "mc", "gpu": {"width": 3840, "height": 2160}},
+    {"cmd": "layer.addItem", "params": {"comp": "$mc.comp", "item": "$mov.items.0"}},
+    {"checkpoint": "export", "render": {"comp": "$mc.comp", "frames": [0, 1, 37, 61, 100]},
+     "why": "0860 (W1 Look before export): the movie is rendered with the Radiant Glow look Soft Halo on the animation layer (effect.applyWithLook right before the render queue item; removed again after this checkpoint, so every later checkpoint renders what it did before). Lossy thresholds (0035): the frames are decoded H.264, so an encoder crate bump moves pixels a little without changing the picture. The floors match the `movie` check below (PSNR >= 38 dB against the comp; the encoder gives about 43 dB, SSIM 0.997, 1.6 % of pixels more than 8 levels off, quarter-resolution difference 0.9, signature cells up to 2.2 levels off today) with room for another encoder: SSIM >= 0.98, at most 5 % of pixels changed, quarter-resolution difference <= 2, signature cells within 4 levels (almost twice today's 2.2; the 0035 review lowered it from 6). What still fails: a whole-movie shift, a dropped frame, and a single adjacent-frame duplicate at about 112 of 119 positions (the 24 -> 60 fps in-betweens are near-duplicates: the 7 closest neighbour pairs are 1.9 to 4 levels apart, so their duplicates pass; the pixel checks can't see them either: frames 0 and 1 are 47 dB apart).",
+     "thresholds": {"psnr": 38, "ssim": 0.98, "changed": 0.05, "quarter": 2, "signature": 4}, "checks": [
+      {"eq": ["$exportLook.look", "ec.stylize.radiantglow/soft-halo"], "name": "0860: the look"},
+      {"eq": ["$exportLook.applied.0.skipped.len", 0], "name": "0860: every param of the look applied"},
+      {"eq": ["$exportLook.applied.0.set", 5], "name": "0860: the look's five params are set (Amount 60, Radius 120, Threshold 0.7, Knee 0.6, Falloff 35)"},
+      {"eq": ["$rendered.items.0.status", "Done"], "name": "render done"},
+      {"eq": ["$rendered.items.0.frames", 120], "name": "frames rendered"},
+      {"hook": "movie", "args": {"comp": "$comp.comp", "movie": "$mc.comp", "item": "$mov.items.0", "frames": 120, "minPsnr": 38, "sample": [0, 1, 15, 37, 61, 90, 100, 119]}}
+    ]},
+    {"cmd": "effect.remove", "params": {"comp": "$comp.comp", "layer": "$layer.layer", "effect": "ec.stylize.radiantglow"}},
+    {"cmd": "captions.setTranscript", "tiers": ["cpu"], "params": {"item": "$wav.items.0", "covered": [[0, 2]], "words": [
+      {"text": "1900s.", "start": 0.4, "end": 0.42}, {"text": "He", "start": 0.45, "end": 0.55}, {"text": "was.", "start": 0.6, "end": 0.8},
+      {"text": "And", "start": 1.4, "end": 1.5}, {"text": "go.", "start": 1.55, "end": 1.8}
+    ]}},
+    {"cmd": "captions.info", "params": {"comp": "$comp.comp"}, "as": "numInfo", "tiers": ["cpu"]},
+    {"cmd": "captions.merge", "params": {"comp": "$comp.comp", "layers": ["$numInfo.tracks.0.blocks.0.layer", "$numInfo.tracks.0.blocks.1.layer"]}, "as": "merged", "tiers": ["cpu"]},
+    {"cmd": "captions.info", "params": {"comp": "$comp.comp"}, "as": "mergedInfo", "tiers": ["cpu"]},
+    {"checkpoint": "caption-edits", "tiers": ["cpu"], "render": {"comp": "$comp.comp", "frames": [25, 30, 70, 100]},
+     "why": "0125: a number aligned to a sliver (\"1900s.\" for 20 ms, 3 frames before the next word) is shown at least Short's minimum caption length (8 frames: joined with its neighbour), and a merge of two captions holds past Short's 4-word limit.",
+     "checks": [
+      {"hook": "caption_blocks", "args": {"info": "$numInfo", "fps": 60, "minFrames": [{"word": "1900S.", "frames": 8}]}},
+      {"eq": ["$merged.held", true], "name": "merge held"},
+      {"hook": "caption_blocks", "args": {"info": "$mergedInfo", "fps": 60, "together": [["1900S.", "HE", "WAS.", "AND", "GO."]]}}
+    ]},
+    {"cmd": "file.import", "params": {"paths": ["$animation.first"], "sequence": true, "frameRate": 24}, "as": "imp2"},
+    {"cmd": "comp.new", "params": {"name": "Upscale FX", "width": 640, "height": 360, "frameRate": 60, "duration": 2}, "as": "ufx", "gpu": {"width": 1920, "height": 1080}},
+    {"cmd": "layer.addItem", "params": {"comp": "$ufx.comp", "item": "$imp2.items.0"}, "as": "ul"},
+    {"cmd": "prop.set", "params": {"comp": "$ufx.comp", "layer": "$ul.layer", "path": "transform/scale", "value": [200, 200, 100]}},
+    {"checkpoint": "upscale-plain", "render": {"comp": "$ufx.comp", "frames": [0, 1, 37, 61, 100]},
+     "why": "0400: the animation layer (its own import: the first one has the footage AI Processing of `upscale`) at Scale 200 % without AI Upscale, what `upscale-fx` is measured against.",
+     "checks": [{"size": [640, 360]}], "gpu": {"checks": [{"size": [1920, 1080]}]}},
+    {"cmd": "effect.apply", "params": {"comp": "$ufx.comp", "layers": ["$ul.layer"], "effect": "ec.ai.upscale"}, "as": "ufxFx"},
+    {"cmd": "prop.set", "params": {"comp": "$ufx.comp", "layer": "$ul.layer", "path": "effects/#1/model", "value": 1}},
+    {"cmd": "prop.set", "params": {"comp": "$ufx.comp", "layer": "$ul.layer", "path": "effects/#1/scale", "value": 0}},
+    {"checkpoint": "upscale-fx", "render": {"comp": "$ufx.comp", "frames": [0, 1, 37, 61, 100]},
+     "why": "0400 (W1 attach): Effect > AI > AI Upscale (Compact, explicit: never Auto) 2x on the same layer. CPU tier: the restorer stand-in's bilinear 2x lands where the layer's own bilinear 200 % does, so the pixels match within 1 level away from the frame's edge (the stand-in clamps at the edge, the layer's scaling fades to transparent). GPU tier: the model's lines are sharper than the plain 200 % layer's (Laplacian energy of the line-art crop).",
+     "checks": [
+      {"size": [640, 360]},
+      {"hook": "upscale_fx", "args": {"plain": "upscale-plain", "maxLevels": 1, "crop": [0.01, 0.01, 0.99, 0.99]}}
+    ], "gpu": {"checks": [
+      {"size": [1920, 1080]},
+      {"hook": "upscale_fx", "args": {"plain": "upscale-plain", "sharper": true, "crop": [0.2, 0.2, 0.8, 0.8]}}
+    ]}},
+    {"cmd": "comp.new", "params": {"name": "Comp AI", "width": 1920, "height": 1080, "frameRate": 60, "duration": 2}, "as": "cai"},
+    {"cmd": "layer.addItem", "params": {"comp": "$cai.comp", "item": "$imp2.items.0"}, "as": "cl"},
+    {"cmd": "layer.frameBlending", "params": {"comp": "$cai.comp", "layers": ["$cl.layer"], "mode": "ai"}},
+    {"checkpoint": "comp-ai-blend", "render": {"comp": "$cai.comp", "frames": [0, 1, 37, 61, 100]},
+     "why": "0520: the animation layer (its own import, no footage AI Processing) in a 1920x1080 60 fps comp with Layer > Frame Blending > AI Interpolation and no effects, what `comp-ai` is measured against.",
+     "checks": [{"size": [1920, 1080]}]},
+    {"cmd": "layer.frameBlending", "params": {"comp": "$cai.comp", "layers": ["$cl.layer"], "mode": "off"}},
+    {"cmd": "comp.aiOptions", "params": {"comp": "$cai.comp", "fill": "auto", "upscale": "render", "upscaleModel": "compact"}, "as": "aiOpts"},
+    {"checkpoint": "comp-ai", "render": {"comp": "$cai.comp", "frames": [0, 1, 37, 61, 100]},
+     "why": "0520 (W1 comp.aiOptions attach): Composition Settings > AI with Fill frames Auto, Upscale At render and the model pinned (Compact) on the same comp, the layer's Frame Blending switch back to Off. The 24 fps layer in the 60 fps comp gets AI in-betweens with no effect: byte for byte the frames of `comp-ai-blend` (Frame Blending > AI). At render is stored off: the export settings carry the upscale (b2e798b).",
+     "checks": [
+      {"size": [1920, 1080]},
+      {"eq": ["$aiOpts.fill", "auto"], "name": "Fill frames Auto"},
+      {"eq": ["$aiOpts.upscale", "off"], "name": "Upscale At render is stored off (the export settings carry it)"},
+      {"hook": "upscale_fx", "args": {"plain": "comp-ai-blend", "maxLevels": 0}}
+    ], "gpu": {"checks": [
+      {"size": [1920, 1080]},
+      {"hook": "upscale_fx", "args": {"plain": "comp-ai-blend", "maxLevels": 1}}
+    ]}}
+  ]
+}

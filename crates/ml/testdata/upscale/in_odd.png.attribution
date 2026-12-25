@@ -1,0 +1,7 @@
+asset:        in_odd.png
+title:        upscaling input frame in_odd.png
+author:       EffectCraft contributors
+source:       original work (generated)
+license:      MIT OR Apache-2.0
+added:        2026-10-11 by EffectCraft contributors
+notes:        Synthetic frame drawn with numpy (no external images).

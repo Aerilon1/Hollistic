@@ -1,0 +1,20 @@
+[alias]
+xtask = "run --quiet --package xtask --"
+
+# The everyday build profile: release speed without release's slow thin-LTO link.
+#   cargo build -p effectcraft --profile gate
+# The big crates keep incremental caches, so a rebuild after a small change takes seconds.
+[profile.gate]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = false
+
+[profile.gate.package.effectcraft-engine]
+incremental = true
+
+[profile.gate.package.effectcraft-ui-egui]
+incremental = true
+
+[profile.gate.package.effectcraft-effects]
+incremental = true

@@ -1,0 +1,72 @@
+{
+  "looks": [
+    {
+      "id": "ec.blur.bokeh/soft-dream", "name": "Soft Dream", "effect": "ec.blur.bokeh", "version": 1, "tags": ["blur", "lens", "soft"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "radius", "value": {"t": "Scalar", "v": 30}, "unit": "px"},
+        {"path": "shape", "value": {"t": "Enum", "v": 0}},
+        {"path": "boost", "value": {"t": "Scalar", "v": 80}},
+        {"path": "threshold", "value": {"t": "Scalar", "v": 0.7}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 70}},
+        {"path": "highlights/saturation", "value": {"t": "Scalar", "v": 20}}
+      ]
+    },
+    {
+      "id": "ec.blur.bokeh/hex-bokeh-city", "name": "Hex Bokeh City", "effect": "ec.blur.bokeh", "version": 1, "tags": ["blur", "lens", "night"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "radius", "value": {"t": "Scalar", "v": 40}, "unit": "px"},
+        {"path": "shape", "value": {"t": "Enum", "v": 4}},
+        {"path": "rotation", "value": {"t": "Scalar", "v": 15}},
+        {"path": "boost", "value": {"t": "Scalar", "v": 200}},
+        {"path": "threshold", "value": {"t": "Scalar", "v": 0.75}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 10}},
+        {"path": "aperture/rim", "value": {"t": "Scalar", "v": 0.2}},
+        {"path": "highlights/saturation", "value": {"t": "Scalar", "v": 30}}
+      ]
+    },
+    {
+      "id": "ec.blur.bokeh/anamorphic-oval", "name": "Anamorphic Oval", "effect": "ec.blur.bokeh", "version": 1, "tags": ["blur", "lens", "cinema"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "radius", "value": {"t": "Scalar", "v": 50}, "unit": "px"},
+        {"path": "shape", "value": {"t": "Enum", "v": 0}},
+        {"path": "boost", "value": {"t": "Scalar", "v": 150}},
+        {"path": "threshold", "value": {"t": "Scalar", "v": 0.7}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 30}},
+        {"path": "aperture/aspect", "value": {"t": "Scalar", "v": 2.0}},
+        {"path": "extras/chromaticFringe", "value": {"t": "Scalar", "v": 4}}
+      ]
+    },
+    {
+      "id": "ec.blur.bokeh/bubble-rims", "name": "Bubble Rims", "effect": "ec.blur.bokeh", "version": 1, "tags": ["blur", "lens", "bubble"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "radius", "value": {"t": "Scalar", "v": 45}, "unit": "px"},
+        {"path": "shape", "value": {"t": "Enum", "v": 0}},
+        {"path": "boost", "value": {"t": "Scalar", "v": 120}},
+        {"path": "threshold", "value": {"t": "Scalar", "v": 0.7}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 20}},
+        {"path": "aperture/rim", "value": {"t": "Scalar", "v": 0.6}},
+        {"path": "aperture/bubble", "value": {"t": "Enum", "v": 1}},
+        {"path": "highlights/saturation", "value": {"t": "Scalar", "v": 40}}
+      ]
+    },
+    {
+      "id": "ec.blur.bokeh/defocus-pull", "name": "Defocus Pull", "effect": "ec.blur.bokeh", "version": 1, "tags": ["blur", "lens", "animated"],
+      "referenceHeight": 1080,
+      "params": [
+        {"path": "radius", "value": {"t": "Scalar", "v": 60}, "unit": "px",
+         "keys": [
+           {"time": 0, "value": {"t": "Scalar", "v": 60}},
+           {"time": 254016000000, "value": {"t": "Scalar", "v": 4}}
+         ]},
+        {"path": "shape", "value": {"t": "Enum", "v": 5}},
+        {"path": "boost", "value": {"t": "Scalar", "v": 60}},
+        {"path": "threshold", "value": {"t": "Scalar", "v": 0.75}},
+        {"path": "smoothness", "value": {"t": "Scalar", "v": 25}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "about": "2466 (CPU tier): particles in the 3D scene. An Advanced 3D comp at 320x180 over a dark solid: a red cylinder primitive (the can, radius 40, height 110) at the centre, a one-node camera, a point light in front; on top a comp-size solid runs CC Particle World (new instance: Extras > Hide Behind 3D Layers on) spraying yellow-to-red spheres from the can's centre in every direction (Producer radius 0.35 x 0.25 x 0.45). Particles in front of the can are drawn over it, the ones behind it are hidden where the can covers them (before 2466 every particle was drawn flat over the can); a second checkpoint turns the switch off (the old look).",
+  "tiers": ["cpu"],
+  "media": [],
+  "steps": [
+    {"cmd": "comp.new", "params": {"name": "Particles 3D", "width": 320, "height": 180, "frameRate": 24, "duration": 2}, "as": "comp"},
+    {"cmd": "comp.renderer", "params": {"comp": "$comp.comp", "renderer": "advanced3d"}},
+    {"cmd": "layer.newSolid", "params": {"comp": "$comp.comp", "name": "Back", "color": "#1a1f26"}},
+    {"cmd": "layer.new3dPrimitive", "params": {"comp": "$comp.comp", "kind": "cylinder", "radius": 40, "height": 110, "position": [160, 90, 0], "baseColor": "#d23c32"}, "as": "can"},
+    {"cmd": "layer.newCamera", "params": {"comp": "$comp.comp", "name": "Camera", "type": "oneNode"}},
+    {"cmd": "layer.newLight", "params": {"comp": "$comp.comp", "kind": "point"}, "as": "light"},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$light.layer", "path": "transform/position", "value": [120, 40, -260]}},
+    {"cmd": "layer.newSolid", "params": {"comp": "$comp.comp", "name": "Particles", "color": "#000000"}, "as": "spray"},
+    {"cmd": "effect.apply", "params": {"comp": "$comp.comp", "layers": ["$spray.layer"], "effect": "ec.sim.ccparticleworld"}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/birthRate", "value": 1.5}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/longevity", "value": 3}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/producer/radiusX", "value": 0.35}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/producer/radiusY", "value": 0.25}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/producer/radiusZ", "value": 0.45}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/physics/velocity", "value": 0.2}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/physics/gravity", "value": 0}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/particle/particleType", "value": 1}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/particle/birthSize", "value": 0.08}},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/particle/deathSize", "value": 0.04}},
+    {"checkpoint": "hidden", "why": "2466: the spray around the can: particles in front of it drawn over the red can, the ones behind it hidden where the can covers them (gaps in the spray over the can), beside it drawn whole.", "render": {"comp": "$comp.comp", "frames": [12, 36], "range": [0, 48]}, "checks": [{"size": [320, 180]}]},
+    {"cmd": "prop.set", "params": {"comp": "$comp.comp", "layer": "$spray.layer", "path": "effects/#1/extras/hideBehind3d", "value": false}},
+    {"checkpoint": "flat", "why": "2466: the switch off (instances saved before 2466): every particle drawn flat over the can, as before.", "render": {"comp": "$comp.comp", "frames": [12, 36], "range": [0, 48]}, "checks": [{"size": [320, 180]}]}
+  ]
+}

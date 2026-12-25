@@ -1,0 +1,26 @@
+{
+  "about": "2350 item 4 (Detect Beats, CPU tier): a 16-bar beat_bed at 128 bpm placed at comp 1 s; audio.detectBeats (beats and downbeats) against the bed's truth: the bpm within 0.5 %, one marker within a frame of every beat at 30 fps and none elsewhere, at least 90 % of the downbeats marked `Bar <n>`. A re-run replaces its own markers (no duplicates); a run with every: 2 replaces them in one undo step, and its Undo leaves the first run's. No pixels: the checkpoint renders one blank frame's signature only.",
+  "tiers": ["cpu"],
+  "media": [
+    {"as": "bed", "generator": "beat_bed", "params": {"bpm": 128, "bars": 16, "seed": 2350}}
+  ],
+  "steps": [
+    {"cmd": "comp.new", "params": {"name": "Beats", "width": 64, "height": 36, "frameRate": 30, "duration": 32}, "as": "comp"},
+    {"cmd": "file.import", "params": {"paths": ["$bed.wav"]}, "as": "imp"},
+    {"cmd": "layer.addItem", "params": {"comp": "$comp.comp", "item": "$imp.items.0", "time": 1}, "as": "song"},
+    {"cmd": "audio.detectBeats", "params": {"comp": "$comp.comp", "layer": "$song.layer", "wait": true}, "as": "beats"},
+    {"cmd": "markers.list", "params": {"comp": "$comp.comp"}, "as": "ml"},
+    {"cmd": "audio.detectBeats", "params": {"comp": "$comp.comp", "layer": "$song.layer", "wait": true}, "as": "again"},
+    {"cmd": "markers.list", "params": {"comp": "$comp.comp"}, "as": "ml2"},
+    {"cmd": "audio.detectBeats", "params": {"comp": "$comp.comp", "layer": "$song.layer", "every": 2, "wait": true}, "as": "halves"},
+    {"tool": "undo", "params": {"steps": 1}, "as": "undone"},
+    {"cmd": "markers.list", "params": {"comp": "$comp.comp"}, "as": "ml3"},
+    {"checkpoint": "beats", "render": {"comp": "$comp.comp", "frames": [], "range": [0, 1]}, "checks": [
+      {"hook": "beat_markers", "args": {"result": "$beats", "markers": "$ml", "truth": "$bed.truth", "bpm": "$bed.bpm", "offset": 1, "fps": 30}},
+      {"eq": ["$again.removed", "$beats.added"], "name": "the re-run replaces every marker the first run added"},
+      {"eq": ["$ml2", "$ml"], "name": "a re-run doesn't duplicate the markers"},
+      {"eq": ["$halves.added", 32], "name": "every: 2 marks half the 64 beats"},
+      {"eq": ["$ml3", "$ml"], "name": "one Undo of the every: 2 run leaves the first run's markers"}
+    ]}
+  ]
+}

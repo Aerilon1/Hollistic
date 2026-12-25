@@ -1,0 +1,14 @@
+[package]
+name = "effectcraft-ml-protocol"
+description = "the wire contract of the ML worker (JSON lines: requests, replies, events, error kinds); serde only, builds for wasm32"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

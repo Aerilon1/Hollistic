@@ -1,0 +1,19 @@
+[package]
+name = "effectcraft-components"
+description = "lite: the optional AI components (runtime libraries and models): a catalog in plain words, default folders, free-space checks and one verified download manager the engine, the CLI and the UI share"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-cachestore = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+sha2 = { workspace = true }
+# zip (runtime wheels) and gzip (the DeepFilterNet pack) without a zip crate, as regress does.
+miniz_oxide = { workspace = true }

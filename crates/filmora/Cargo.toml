@@ -1,0 +1,18 @@
+[package]
+name = "effectcraft-filmora"
+description = "Reads Wondershare Filmora project files (.wfp: Filmora 13 and newer, and the older Filmora 9 / 10 XML layout) into a small neutral timeline model, with a report of what it could not carry over"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+# MIT. The version and features the workspace already builds (effectcraft-dub's), so nothing new is fetched.
+zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
+# MIT OR Apache-2.0. The XML reader the workspace already builds (effectcraft-svg's), for the
+# Filmora 9 / 10 layout; it refuses document type declarations unless asked, so no entities.
+roxmltree = "0.21"

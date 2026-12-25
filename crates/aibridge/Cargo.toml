@@ -1,0 +1,43 @@
+[package]
+name = "effectcraft-aibridge"
+description = "the AI processes (ML worker host, model bridges, AI runtime lookup) and Frame Blending ▸ AI; a stub on wasm32"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+effectcraft-raster = { workspace = true }
+effectcraft-render = { workspace = true }
+effectcraft-captions = { workspace = true }
+effectcraft-ml-protocol = { workspace = true }
+# The default models folder and the AI component manager's folders.
+effectcraft-components = { workspace = true }
+# The footage processing chain (`Footage::ai`).
+effectcraft-project = { workspace = true }
+# The weight-free restoration filters and the AI Restore effect's restorer slot.
+effectcraft-effects = { workspace = true }
+# Restore's resampling (the shared band-limited resampler).
+effectcraft-resample = { workspace = true }
+# Neural flows (`flow`: the worker's tensor as a `FlowField`).
+effectcraft-flow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+rayon = { workspace = true }
+# float16 frame transport (already in the lock file through exr).
+half = "2"
+# The system check: the runtime pack's DLL hashes (dlls.json), and the NVIDIA card's
+# facts and NVDEC / NVENC codecs straight from the driver (no runtime needed).
+sha2 = { workspace = true }
+effectcraft-nvcodec = { path = "../../native/nvcodec" }
+# Hollistic: what Windows Media Foundation decodes on the GPU (any vendor), for the system check.
+effectcraft-mfdecode = { path = "../../native/mfdecode" }
+
+[dev-dependencies]
+effectcraft-cachestore = { workspace = true }
+# The live matte and detection test reads the ML worker's PNG fixtures.
+image = { workspace = true }

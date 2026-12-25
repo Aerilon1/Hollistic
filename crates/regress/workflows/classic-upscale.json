@@ -1,0 +1,37 @@
+{
+  "about": "2472: AI Upscale ▸ Model ▸ Classic (no AI), explicit (never Auto, which follows the machine's installed upscalers): the generated animation plate at Scale 200 % in a 640x360 comp, plain and with Classic 2x (its defaults: Sharpness 50, Anti-ring 100), then Classic 4x with Sharpness 100 on a 400 % crop. No AI runtime or model is involved. CPU tier: the references; Classic's lines are sharper than the plain 200 % layer's (Laplacian energy). GPU tier: the `uc_` kernels against the CPU references at the GPU thresholds (CPU = GPU), and a Direct3D 12 run compared with the Vulkan one.",
+  "tiers": ["cpu", "gpu"],
+  "gpu": {"references": "cpu"},
+  "dx12": true,
+  "media": [
+    {"as": "animation", "generator": "animation_twos", "params": {"seconds": 1}}
+  ],
+  "steps": [
+    {"cmd": "file.import", "params": {"paths": ["$animation.first"], "sequence": true, "frameRate": 24}, "as": "imp"},
+    {"cmd": "comp.new", "params": {"name": "Classic 2x", "width": 640, "height": 360, "frameRate": 24, "duration": 1}, "as": "c2"},
+    {"cmd": "layer.addItem", "params": {"comp": "$c2.comp", "item": "$imp.items.0"}, "as": "l2"},
+    {"cmd": "prop.set", "params": {"comp": "$c2.comp", "layer": "$l2.layer", "path": "transform/scale", "value": [200, 200, 100]}},
+    {"checkpoint": "classic-plain", "render": {"comp": "$c2.comp", "frames": [0, 13]},
+     "why": "2472: the animation plate at Scale 200 % without AI Upscale (the layer's own bilinear), what `classic-2x` is measured against.",
+     "checks": [{"size": [640, 360]}]},
+    {"cmd": "effect.apply", "params": {"comp": "$c2.comp", "layers": ["$l2.layer"], "effect": "ec.ai.upscale"}, "as": "fx2"},
+    {"cmd": "prop.set", "params": {"comp": "$c2.comp", "layer": "$l2.layer", "path": "effects/#1/model", "value": 9}},
+    {"cmd": "prop.set", "params": {"comp": "$c2.comp", "layer": "$l2.layer", "path": "effects/#1/scale", "value": 0}},
+    {"checkpoint": "classic-2x", "render": {"comp": "$c2.comp", "frames": [0, 13]},
+     "why": "2472: Classic (no AI) 2x at its defaults on the same layer: the clamped Lanczos-3 and the robust sharpening, drawn 1:1; its lines are sharper than the plain 200 % layer's, with no halo (the anti-ring clamp).",
+     "checks": [
+      {"size": [640, 360]},
+      {"hook": "upscale_fx", "args": {"plain": "classic-plain", "sharper": true, "crop": [0.2, 0.2, 0.8, 0.8]}}
+    ]},
+    {"cmd": "comp.new", "params": {"name": "Classic 4x", "width": 640, "height": 360, "frameRate": 24, "duration": 1}, "as": "c4"},
+    {"cmd": "layer.addItem", "params": {"comp": "$c4.comp", "item": "$imp.items.0"}, "as": "l4"},
+    {"cmd": "prop.set", "params": {"comp": "$c4.comp", "layer": "$l4.layer", "path": "transform/scale", "value": [400, 400, 100]}},
+    {"cmd": "effect.apply", "params": {"comp": "$c4.comp", "layers": ["$l4.layer"], "effect": "ec.ai.upscale"}, "as": "fx4"},
+    {"cmd": "prop.set", "params": {"comp": "$c4.comp", "layer": "$l4.layer", "path": "effects/#1/model", "value": 9}},
+    {"cmd": "prop.set", "params": {"comp": "$c4.comp", "layer": "$l4.layer", "path": "effects/#1/scale", "value": 1}},
+    {"cmd": "prop.set", "params": {"comp": "$c4.comp", "layer": "$l4.layer", "path": "effects/#1/classicSharpness", "value": 100}},
+    {"checkpoint": "classic-4x", "render": {"comp": "$c4.comp", "frames": [0, 13]},
+     "why": "2472: Classic (no AI) 4x with Sharpness 100 on the plate's centre at 400 %: the strongest sharpening the control allows, still without halos.",
+     "checks": [{"size": [640, 360]}]}
+  ]
+}

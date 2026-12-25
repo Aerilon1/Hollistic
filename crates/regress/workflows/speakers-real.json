@@ -1,0 +1,24 @@
+{
+  "about": "1830 item 8 (W3 speakers, GPU tier): Find Speakers with the real ECAPA voice model in the ML worker on two real readers (the ML worker's speech_a and speech_b test recordings, copied into the run by the reader_takes step), each with a scripted clock of turns as its transcript (the words are not what they say; formant speech from synth_voice is not a voice ECAPA tells apart, so the CPU half in dialogue-scene's `speakers` checkpoint uses a stand-in voice model). The two readers must come out as two speakers, numbered in order of first appearance, every word of a reader one speaker and no caption holding two. Skipped while ecapa-voxceleb isn't downloaded.",
+  "tiers": ["gpu"],
+  "requires": {"gpu": ["ecapa-voxceleb"]},
+  "steps": [
+    {"hook": "reader_takes", "args": {"dir": "${run.work}"}, "as": "rd"},
+    {"cmd": "comp.new", "params": {"name": "Readers", "width": 640, "height": 360, "frameRate": 30, "duration": 60}, "as": "spc"},
+    {"cmd": "file.import", "params": {"paths": ["$rd.a"]}, "as": "paIn"},
+    {"cmd": "layer.addItem", "params": {"comp": "$spc.comp", "item": "$paIn.items.0", "time": 1.0}, "as": "pa"},
+    {"cmd": "file.import", "params": {"paths": ["$rd.b"]}, "as": "pbIn"},
+    {"cmd": "layer.addItem", "params": {"comp": "$spc.comp", "item": "$pbIn.items.0", "time": 36.0}, "as": "pb"},
+    {"cmd": "captions.setTranscript", "params": {"item": "$paIn.items.0", "words": "$rd.scriptA.words", "covered": [[0, 40]], "language": "en", "engine": "scripted"}},
+    {"cmd": "captions.setTranscript", "params": {"item": "$pbIn.items.0", "words": "$rd.scriptB.words", "covered": [[0, 40]], "language": "en", "engine": "scripted"}},
+    {"cmd": "captions.addTrack", "params": {"comp": "$spc.comp", "mode": "short"}},
+    {"cmd": "captions.findSpeakers", "params": {"comp": "$spc.comp", "wait": true}, "as": "spk"},
+    {"cmd": "captions.setSpeakerOptions", "params": {"comp": "$spc.comp", "label": "prefix"}},
+    {"cmd": "captions.info", "params": {"comp": "$spc.comp"}, "as": "spkInfo"},
+    {"checkpoint": "speakers", "render": {"comp": "$spc.comp", "frames": [60, 300, 1140, 1260], "every": 30}, "checks": [
+      {"eq": ["$spk.speakers", 2], "name": "two readers, two speakers (the real ECAPA)"},
+      {"hook": "dialogue_speakers", "args": {"info": "$spkInfo", "prefix": true, "tolerance": 0.1,
+        "takes": [{"speaker": "A", "script": "$rd.scriptA", "time": 1.0}, {"speaker": "B", "script": "$rd.scriptB", "time": 36.0}]}}
+    ]}
+  ]
+}

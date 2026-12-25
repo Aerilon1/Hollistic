@@ -1,0 +1,11 @@
+---
+description: Hollistic project rules and code map (always on)
+alwaysApply: true
+---
+
+Read `AGENTS.md` at the repository root before changing anything. It is short and holds the map,
+the build/test loop and the rules that must not be broken. Then:
+
+- where code lives: `docs/map.md`
+- how to add or change a feature, step by step: `docs/recipes.md`
+- the crate you are editing may have its own `AGENTS.md` (engine, ui-egui, effects)

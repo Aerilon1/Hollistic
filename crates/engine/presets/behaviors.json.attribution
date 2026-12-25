@@ -1,0 +1,7 @@
+asset:        behaviors.json
+title:        EffectCraft Behaviors animation presets (Shake; Hollistic dropped the others)
+author:       EffectCraft contributors
+source:       original work
+license:      MIT OR Apache-2.0
+added:        2026-10-15 by vangel76
+notes:        Expressions and values written from scratch for EffectCraft on its own transform properties and expression engine; not derived from any Adobe preset (.ffx) or its values.

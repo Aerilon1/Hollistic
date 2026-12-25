@@ -1,0 +1,52 @@
+[package]
+name = "effectcraft-media"
+description = "Footage import: probing, stills, image sequences, video and audio via FilmCraft's pure-Rust codecs, memory-budgeted frame cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-docpath = { workspace = true }
+effectcraft-time = { workspace = true }
+effectcraft-color = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-raster = { workspace = true }
+effectcraft-render = { workspace = true }
+effectcraft-psd = { workspace = true }
+effectcraft-svg = { workspace = true }
+effectcraft-pdf = { workspace = true }
+effectcraft-model = { workspace = true }
+filmcraft-codecs = { workspace = true }
+filmcraft-media = { workspace = true }
+craft-audio = { workspace = true }
+craft-media = { workspace = true }
+filmcraft-mpegts = { workspace = true }
+filmcraft-frame = { workspace = true }
+filmcraft-color = { workspace = true }
+filmcraft-time = { workspace = true }
+exr = { workspace = true }
+gif = { workspace = true }
+image = { workspace = true, features = ["gif", "webp", "tiff", "bmp", "exr", "tga", "hdr"] }
+rayon = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
+# NVDEC and raw video (Preferences ▸ Import ▸ Hardware Accelerated Decoding) hand
+# filmcraft-codecs' decoder factory filmcraft's `SampleEntry`, so they keep filmcraft-isobmff (the
+# rev filmcraft-codecs already pulls in); the rest of the crate reads containers through craft-media.
+filmcraft-isobmff = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+effectcraft-nvcodec = { path = "../../native/nvcodec" }
+# Hollistic: Windows Media Foundation hardware decoding (any GPU), the second hardware path.
+effectcraft-mfdecode = { path = "../../native/mfdecode" }
+
+[dev-dependencies]
+craft-video = { workspace = true }
+tempfile = { workspace = true }
+# (tests render comps that read layers through effects; already a dependency of effectcraft-render)
+effectcraft-effects = { workspace = true }
