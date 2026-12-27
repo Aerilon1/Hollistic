@@ -22,7 +22,12 @@ impl effectcraft_engine::Importer for Media {
             width: 64,
             height: 36,
             frame_rate: FrameRate::FPS_30,
-            duration: Tick::from_seconds_f64(if wav { 0.5 } else { 10.0 }),
+            duration: Tick::from_seconds_f64(match std::fs::metadata(path) {
+                // A background sound: as long as the file that was written.
+                Ok(m) if path.contains("rain") => (m.len() - 44) as f64 / 2.0 / f64::from(sfx::RATE),
+                _ if wav => 0.5,
+                _ => 10.0,
+            }),
             has_video: !wav,
             has_audio: true,
             loop_count: 1,
@@ -46,11 +51,11 @@ fn layers(s: &Session) -> usize {
 }
 
 #[test]
-fn the_library_lists_eight_sounds_and_writes_their_wavs() {
+fn the_library_lists_its_sounds_and_writes_their_wavs() {
     let mut s = session();
     let r = s.execute("library.sounds", json!({})).unwrap();
     let sounds = r["sounds"].as_array().unwrap();
-    assert_eq!(sounds.len(), 8);
+    assert_eq!(sounds.len(), sfx::SOUNDS.len());
     for (row, sound) in sounds.iter().zip(&sfx::SOUNDS) {
         assert_eq!(row["id"], sound.id);
         let bytes = std::fs::read(row["path"].as_str().unwrap()).unwrap();
@@ -301,4 +306,18 @@ fn every_emoji_sticker_draws_in_colour() {
         assert!(opaque > 200, "{id}: drawn ({opaque} opaque pixels)");
         assert!(coloured * 3 > opaque, "{id}: in colour ({coloured} of {opaque})");
     }
+}
+
+/// A background sound lasts as long as it is asked to, from one file with the sound repeated.
+#[test]
+fn a_background_sound_fills_the_time_it_is_given() {
+    let mut s = session();
+    let r = s.execute_checked("library.addSound", json!({"id": "rain", "time": 1.0, "duration": 45.0})).unwrap();
+    let l = layer(&s, r["layer"].as_u64().unwrap());
+    assert_eq!((l.in_point, l.out_point), (Tick::from_seconds_f64(1.0), Tick::from_seconds_f64(46.0)));
+    let rain = sfx::find("rain").unwrap();
+    assert_eq!(std::fs::metadata(r["path"].as_str().unwrap()).unwrap().len(), 44 + 2 * 3 * (rain.seconds * f64::from(sfx::RATE)) as u64);
+    let e = s.execute_checked("library.addSound", json!({"id": "pop", "duration": 5.0})).unwrap_err().to_string();
+    assert!(e.contains("background"), "{e}");
+    assert!(s.execute_checked("library.addSound", json!({"id": "rain", "duration": 1e9})).is_err());
 }

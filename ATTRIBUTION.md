@@ -114,7 +114,7 @@ Screenshots of EffectCraft itself, rendered headlessly, showing only procedurall
   and checks, pulse rings, bokeh, light sweep): `crates/engine/presets/backgrounds.json` (sidecar `.attribution`).
 - Behaviors animation presets (Shake; Hollistic dropped the other 21):
   `crates/engine/presets/behaviors.json` (sidecar `.attribution`).
-- Library sound effects and stickers (whoosh, swoosh, pop, ding, riser, record scratch, click, boom, synthesised in code; arrow,
+- Library sound effects and stickers (whoosh, swoosh, pop, ding, riser, record scratch, click, boom, rain, wind, room, street, synthesised in code; arrow,
   circle, star burst, speech bubble and underline drawn as vector data): `crates/library/src/{sfx,stickers}.rs` (2026-11-10).
 - Sample scripts (`file.runScript`) and ScriptUI panel: `crates/engine/scripts/Rename Layers.jsx`,
   `crates/engine/scripts/Sort Layers by In Point.jsx`, `crates/engine/scripts/Create Null at Selected Layers.jsx`,

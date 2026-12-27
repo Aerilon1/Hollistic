@@ -1800,23 +1800,41 @@ pub fn bake_comp(comp: &mut Comp) {
     }
 }
 
+/// Hollistic (In / Out animations): `l`'s clip has an In or Out animation that moves `path`.
+pub fn edge_animated(l: &Layer, path: &str) -> bool {
+    l.clip.as_ref().is_some_and(|c| (c.anim_in.is_some() || c.anim_out.is_some()) && c.baked.iter().any(|b| b.path == path))
+}
+
+/// Hollistic (In / Out animations): take the keys the last bake wrote on `path` out of it, so it
+/// is the clip's own value or curve again. The next bake writes the animation from that.
+pub fn unbake(l: &mut Layer, path: &str) {
+    let Some(c) = l.clip.as_mut() else { return };
+    let (ours, rest): (Vec<Baked>, Vec<Baked>) = std::mem::take(&mut c.baked).into_iter().partition(|b| b.path == path);
+    c.baked = rest;
+    take_out(&mut l.props, &ours);
+}
+
+/// Remove the keys `baked` lists (putting back the user's keys it changed).
+fn take_out(props: &mut crate::PropGroup, baked: &[Baked]) {
+    for b in baked {
+        let Some(p) = props.prop_mut(&b.path) else { continue };
+        match &b.hand {
+            // Hollistic (In / Out animations): a borrowed key goes back to the user's.
+            Some(hand) => {
+                if let Some(k) = p.keys.iter_mut().find(|k| b.is(&b.path, k)) {
+                    *k = hand.clone();
+                }
+            }
+            None => p.keys.retain(|k| !b.is(&b.path, k)),
+        }
+    }
+}
+
 /// Remove the keys `l`'s last bake wrote (putting back the user's keys it changed) and write
 /// `video` / `audio` ramps, `moves` and (Hollistic) the clip's In / Out animations.
 fn bake_layer(l: &mut Layer, video: &[Ramp], audio: &[Ramp], moves: &[fx::Move], size: (f64, f64)) {
     let old = l.clip.as_ref().map(|c| c.baked.clone()).unwrap_or_default();
-    for b in &old {
-        if let Some(p) = l.props.prop_mut(&b.path) {
-            match &b.hand {
-                // Hollistic (In / Out animations): a borrowed key goes back to the user's.
-                Some(hand) => {
-                    if let Some(k) = p.keys.iter_mut().find(|k| b.is(&b.path, k)) {
-                        *k = hand.clone();
-                    }
-                }
-                None => p.keys.retain(|k| !b.is(&b.path, k)),
-            }
-        }
-    }
+    take_out(&mut l.props, &old);
     // Plan from the hand-made curve (bake keys removed), then write.
     let plan: Vec<(&str, Vec<Keyframe>)> = {
         let mut v = Vec::new();

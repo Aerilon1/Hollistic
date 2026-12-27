@@ -2,6 +2,28 @@ use super::clipboard::copy_image;
 use super::window::fit_window;
 use super::*;
 
+/// Hollistic: how long one tick answers engine commands that come one after another.
+struct ControlRun(web_time::Instant);
+
+impl ControlRun {
+    /// The window is drawn at least this often meanwhile.
+    const LONGEST: std::time::Duration = std::time::Duration::from_millis(if cfg!(test) { 5000 } else { 60 });
+    /// How long the next command may take to come.
+    const GAP: std::time::Duration = std::time::Duration::from_millis(if cfg!(test) { 1000 } else { 3 });
+
+    fn new() -> Self {
+        Self(web_time::Instant::now())
+    }
+
+    /// The command that follows at once, while there is time for it in this tick.
+    fn next(&self, rx: &std::sync::mpsc::Receiver<ControlRequest>) -> Option<ControlRequest> {
+        if cfg!(target_arch = "wasm32") || self.0.elapsed() >= Self::LONGEST {
+            return None;
+        }
+        rx.recv_timeout(Self::GAP).ok()
+    }
+}
+
 impl EffectcraftApp {
     /// Completed, non-discarded UI passes since launch.
     pub fn ui_passes(&self) -> u64 {
@@ -21,15 +43,34 @@ impl EffectcraftApp {
     fn drain_control(&mut self, ctx: &egui::Context, now: f64) {
         let Some(rx) = self.control_rx.take() else { return };
         self.auto.set_enabled(true);
-        let mut reqs: Vec<(ControlRequest, f64)> = std::mem::take(&mut self.deferred);
+        let mut reqs: std::collections::VecDeque<(ControlRequest, f64)> = std::mem::take(&mut self.deferred).into();
         while let Ok(req) = rx.try_recv() {
-            reqs.push((req, now + 3.0));
+            reqs.push_back((req, now + 3.0));
         }
-        for (req, deadline) in reqs {
+        let run = ControlRun::new();
+        while let Some((req, deadline)) = reqs.pop_front() {
+            let engine = req.method == "engine.execute";
             let reply = req.reply.clone();
             match control::handle(self, ctx, &req, now) {
                 control::Outcome::Done(v) => {
                     let _ = reply.send(v);
+                    // Hollistic: a script sends its next command once this one is answered. Taken
+                    // here, a run of edits doesn't wait for the window to be drawn between them
+                    // (0.1 s each in a large project).
+                    if engine
+                        && reqs.is_empty()
+                        && self.session.script_ui.render_host.is_none()
+                        && let Some(next) = run.next(&rx)
+                    {
+                        if next.method == "engine.execute" {
+                            self.handle_events(ctx); // as the next tick would first
+                            reqs.push_back((next, now + 3.0));
+                        } else {
+                            // It may need the window as the commands left it.
+                            self.deferred.push((next, now + 3.0));
+                            ctx.request_repaint();
+                        }
+                    }
                 }
                 control::Outcome::Retry(msg) => {
                     if now < deadline {

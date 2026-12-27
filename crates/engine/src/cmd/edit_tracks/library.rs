@@ -29,8 +29,12 @@ fn sounds_dir(s: &Session) -> PathBuf {
 /// later build was never rewritten (same size), and rewriting it in place would change the audio of
 /// the projects that already use it; each version now has its own file, and those keep theirs.
 fn ensure_sound(dir: &std::path::Path, sound: &Sound, c: &str) -> Result<PathBuf> {
+    write_sound(dir, sound, sfx::wav(sound), c)
+}
+
+/// [`ensure_sound`] with the WAV made already (a background sound as long as it is needed).
+fn write_sound(dir: &std::path::Path, sound: &Sound, bytes: Vec<u8>, c: &str) -> Result<PathBuf> {
     static TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let bytes = sfx::wav(sound);
     let dir = dir.join(format!("{:016x}", sfx::fnv1a(&bytes)));
     let path = dir.join(sfx::file_name(sound));
     let want = bytes.len() as u64;
@@ -53,14 +57,14 @@ fn ensure_sound(dir: &std::path::Path, sound: &Sound, c: &str) -> Result<PathBuf
     Ok(path)
 }
 
-/// `library.sounds {}` → `{folder, sounds: [{id, name, note, seconds, path}], stickers: [{id, name, emoji?}]}`.
+/// `library.sounds {}` → `{folder, sounds: [{id, name, note, seconds, background, path}], stickers: [{id, name, emoji?}]}`.
 fn list(s: &mut Session, _p: &Value) -> Result<Value> {
     const C: &str = "library.sounds";
     let dir = sounds_dir(s);
     let mut sounds = vec![];
     for sound in &sfx::SOUNDS {
         let path = ensure_sound(&dir, sound, C)?;
-        sounds.push(json!({"id": sound.id, "name": sound.name, "note": sound.note, "seconds": sound.seconds, "path": path.to_string_lossy()}));
+        sounds.push(json!({"id": sound.id, "name": sound.name, "note": sound.note, "seconds": sound.seconds, "background": sound.ambient, "path": path.to_string_lossy()}));
     }
     let mut stickers_: Vec<Value> = stickers::stickers().iter().map(|k| json!({"id": k.id, "name": k.name})).collect();
     stickers_.extend(stickers::EMOJI.iter().map(|(id, name, e)| json!({"id": id, "name": name, "emoji": e})));
@@ -80,7 +84,7 @@ pub(crate) fn free_lane(comp: &Comp, lay: &edit_sequence::Layout, audio: bool, t
     (from.min(64)..=64).find(|l| !closed(*l) && !busy(*l))
 }
 
-/// `library.addSound {comp?, id, time? (s), lane?}`: the sound's footage joins the project (once)
+/// `library.addSound {comp?, id, time? (s), lane?, duration? (s; a background sound)}`: the sound's footage joins the project (once)
 /// and goes on an audio track at `time` (default the playhead): the first track from `lane`
 /// (default A1) that is free for its length and neither locked nor muted, as an overwrite there
 /// (so it never pushes the clips after it, and has nothing to overwrite).
@@ -89,12 +93,24 @@ fn add_sound(s: &mut Session, p: &Value) -> Result<Value> {
     let cid = seq_id(s, p, C)?;
     let id = str_p(p, "id").ok_or_else(|| bad(C, "missing `id`"))?;
     let sound = sfx::find(id).ok_or_else(|| bad(C, format!("sound: {}", sfx::SOUNDS.iter().map(|x| x.id).collect::<Vec<_>>().join(" | "))))?;
-    let path = ensure_sound(&sounds_dir(s), sound, C)?.to_string_lossy().to_string();
+    let length = match f_p(p, "duration") {
+        None => None,
+        Some(_) if !sound.ambient => return Err(bad(C, "`duration` is for the background sounds: rain | wind | room | street")),
+        Some(d) if d > 0.0 && d <= sfx::LONGEST => Some(d),
+        Some(_) => return Err(bad(C, format!("duration: seconds, more than 0, at most {}", sfx::LONGEST))),
+    };
+    let dir = sounds_dir(s);
+    // Longer than the sound: the sound over and over, in a file of its own.
+    let path = match length.filter(|d| *d > sound.seconds) {
+        Some(d) => write_sound(&dir, sound, sfx::wav_for(sound, d), C)?,
+        None => ensure_sound(&dir, sound, C)?,
+    };
+    let path = path.to_string_lossy().to_string();
     let comp = s.project.comp(cid).ok_or(EngineError::NoComp)?;
     let fr = comp.frame_rate;
     let t = fr.snap_nearest(tick_p(p, "time").unwrap_or_else(|| s.time_of(cid))).max(Tick::ZERO);
     // The clip's length as `clip.add` makes it (whole frames), when that rounds up.
-    let dur = Tick::from_seconds_f64(sound.seconds);
+    let dur = Tick::from_seconds_f64(length.unwrap_or(sound.seconds));
     let dur = fr.snap_nearest(dur).max(dur);
     let from = p.get("lane").and_then(Value::as_u64).map_or(0, |l| l.min(64) as u16);
     let lane = free_lane(comp, &edit_sequence::layout(&s.project, comp), true, t, dur, from).ok_or_else(|| bad(C, "no audio track is free there"))?;
@@ -110,7 +126,12 @@ fn add_sound(s: &mut Session, p: &Value) -> Result<Value> {
                 ItemId(r.get("items").and_then(|a| a.get(0)).and_then(Value::as_u64).ok_or_else(|| bad(C, err))?)
             }
         };
-        let r = s.execute("clip.add", json!({"comp": cid.0, "item": item.0, "time": t.seconds(), "mode": "overwrite", "lane": lane}))?;
+        let mut q = json!({"comp": cid.0, "item": item.0, "time": t.seconds(), "mode": "overwrite", "lane": lane});
+        if let Some(d) = length {
+            q["in"] = json!(0.0);
+            q["out"] = json!(d);
+        }
+        let r = s.execute("clip.add", q)?;
         Ok(json!({"layer": r["layer"].clone(), "item": item.0, "lane": lane, "path": path}))
     };
     let r = run(s);
@@ -285,7 +306,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add Sound Effect",
             [],
             None,
-            "{comp?, id: whoosh|swoosh|pop|ding|riser|record-scratch|click|boom, time? (s), lane? (audio track)}",
+            "{comp?, id: whoosh|swoosh|pop|ding|riser|record-scratch|click|boom|rain|wind|room|street, time? (s), lane? (audio track), duration? (s, at most 600: how long a background sound (rain, wind, room, street) lasts; it repeats without a seam; default once, 16-24 s)}",
             has_sequence,
             add_sound
         ),

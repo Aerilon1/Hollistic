@@ -51,8 +51,9 @@ pub(super) fn clip_add(s: &mut Session, p: &Value) -> Result<Value> {
     let fr = comp.frame_rate;
     // The source range: `in` / `out` (source s), else the footage's saved marks.
     let (src_in, src_out) = super::footage_marks::clip_range(&s.project, item, tick_p(p, "in"), tick_p(p, "out"), dur).map_err(|e| bad("clip.add", e))?;
-    let dur = fr.snap_nearest(src_out - src_in).max(fr.frame_duration());
-    let start = fr.snap_nearest(tick_p(p, "time").unwrap_or_else(|| s.time_of(cid))).max(Tick::ZERO);
+    let at = tick_p(p, "time").unwrap_or_else(|| s.time_of(cid)).max(Tick::ZERO);
+    let start = fr.snap_nearest(at);
+    let dur = clip_length(fr, at, src_in, src_out, tick_p(p, "in"), tick_p(p, "out"), dur);
     let lane = p.get("lane").and_then(Value::as_u64).unwrap_or(0).min(64) as u16;
     let a_lane = p.get("audioLane").and_then(Value::as_u64).map(|v| v.min(64) as u16);
     let replace_sound = b_p(p, "replaceSound").unwrap_or(false);
@@ -77,6 +78,7 @@ pub(super) fn clip_add(s: &mut Session, p: &Value) -> Result<Value> {
         _ => 100.0,
     };
     let (snap, history) = (s.project.clone(), s.history.clone());
+    let mut under = vec![];
     let id = s.edit("Add Clip", None, |proj, st| {
         let mut l = build::layer(proj, &comp, &it.name, src, size, Some(dur));
         if fit != 100.0
@@ -149,6 +151,7 @@ pub(super) fn clip_add(s: &mut Session, p: &Value) -> Result<Value> {
             let id = l.id;
             c.layers.insert(0, l);
             if !insert {
+                under = spans_of(c, id);
                 resolve(c, &HashSet::from([id]), false, next);
             }
             st.selected_layers = vec![id];
@@ -171,7 +174,60 @@ pub(super) fn clip_add(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(r) = reframed {
         out["autoReframe"] = r;
     }
+    if let Some(c) = s.project.comp(cid) {
+        tell_overwritten(c, &under, &mut out);
+    }
     Ok(out)
+}
+
+/// How long `clip.add`'s clip is: from where it starts to where `in`..`out` ends, on the
+/// sequence's frames. The range itself (`src_in`..`src_out`) is on the footage's frames, and a clip
+/// of footage with another frame rate came out a frame short of the time asked for, so the next
+/// clip left a black frame before it. Never more frames than the footage (`full` long) has.
+fn clip_length(fr: effectcraft_time::FrameRate, at: Tick, src_in: Tick, src_out: Tick, asked_in: Option<Tick>, asked_out: Option<Tick>, full: Tick) -> Tick {
+    let fd = fr.frame_duration();
+    let on_source = fr.snap_nearest(src_out - src_in).max(fd);
+    let Some(out) = asked_out.filter(|o| *o <= full) else { return on_source };
+    let len = out - asked_in.map_or(src_in, |i| i.max(Tick::ZERO));
+    if len <= Tick::ZERO {
+        return on_source;
+    }
+    let mut dur = (fr.snap_nearest(at + len) - fr.snap_nearest(at)).max(fd);
+    // The last frame still shows a picture of the footage.
+    while dur > on_source && src_in + dur - fd >= full {
+        dur -= fd;
+    }
+    dur
+}
+
+/// A clip before an overwrite: its id, name and span.
+type Span = (LayerId, String, Tick, Tick);
+
+/// Every clip but `but`, before `resolve`.
+fn spans_of(c: &Comp, but: LayerId) -> Vec<Span> {
+    c.layers.iter().filter(|l| l.id != but && l.clip.is_some()).map(|l| (l.id, l.name.clone(), l.in_point, l.out_point)).collect()
+}
+
+/// What an overwrite took from the clips in its way, into the reply: `removed` (gone whole) and
+/// `trimmed` (cut shorter, or split round the new clip). Titles and drawings on the same track
+/// went without a word.
+fn tell_overwritten(c: &Comp, before: &[Span], out: &mut Value) {
+    let (mut removed, mut trimmed) = (vec![], vec![]);
+    for (id, name, a, b) in before {
+        match c.layer(*id) {
+            None => removed.push(json!({"layer": id.0, "name": name, "in": a.seconds(), "out": b.seconds()})),
+            Some(l) if (l.in_point, l.out_point) != (*a, *b) => {
+                trimmed.push(json!({"layer": id.0, "name": name, "in": l.in_point.seconds(), "out": l.out_point.seconds()}));
+            }
+            Some(_) => {}
+        }
+    }
+    if !removed.is_empty() {
+        out["removed"] = json!(removed);
+    }
+    if !trimmed.is_empty() {
+        out["trimmed"] = json!(trimmed);
+    }
 }
 
 /// The sound track for a clip added over `from..to` whose sound would land on `want`: when another

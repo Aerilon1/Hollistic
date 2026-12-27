@@ -3573,3 +3573,67 @@ fn clip_add_out_sets_a_stills_length() {
     let default = LayerId(s.execute("clip.add", json!({"item": png, "lane": 3, "time": 2.0})).unwrap()["layer"].as_u64().unwrap());
     assert_eq!(span(&s, default), (t(2.0), t(7.0)));
 }
+
+/// Clips cut from footage of another frame rate and put end to end leave no black frame: each ends
+/// where its `out` does, not where its footage's nearest frame does.
+#[test]
+fn clips_of_another_frame_rate_leave_no_gap() {
+    let mut s = session();
+    let a = import(&mut s, "/m/a_23976.mp4");
+    let mut at = 0.0;
+    let mut last: Option<LayerId> = None;
+    for (i, len) in [1.37, 2.02, 0.83, 1.61, 2.9, 1.013, 0.477, 1.75].into_iter().enumerate() {
+        let from = 0.31 * i as f64;
+        let r = s.execute("clip.add", json!({"item": a, "lane": 0, "time": at, "in": from, "out": from + len, "mode": "overwrite"})).unwrap();
+        let id = LayerId(r["layer"].as_u64().unwrap());
+        let (start, end) = span(&s, id);
+        at += len;
+        assert_eq!(end, FrameRate::FPS_30.snap_nearest(t(at)), "clip {i}");
+        if let Some(last) = last {
+            assert_eq!(span(&s, last).1, start, "clip {i} starts where the one before it ends");
+        }
+        last = Some(id);
+    }
+    s.execute("clip.transition", json!({"layer": last.unwrap().0, "kind": "dissolve"})).unwrap();
+}
+
+/// An overwrite says which clips it took away and which it cut.
+#[test]
+fn an_overwrite_tells_what_it_removed() {
+    let mut s = session();
+    let title = s.execute("clip.addTitle", json!({"time": 1.0, "duration": 2.0, "lane": 0, "text": "Mine"})).unwrap()["layer"].as_u64().unwrap();
+    let long = s.execute("clip.addTitle", json!({"time": 4.0, "duration": 4.0, "lane": 0, "text": "Long"})).unwrap()["layer"].as_u64().unwrap();
+    let a = import(&mut s, "/m/a.mp4");
+    let r = s.execute("clip.add", json!({"item": a, "lane": 0, "time": 0.0, "out": 5.0, "mode": "overwrite"})).unwrap();
+    assert_eq!(r["removed"], json!([{"layer": title, "name": "Mine", "in": 1.0, "out": 3.0}]), "{r}");
+    assert_eq!(r["trimmed"], json!([{"layer": long, "name": "Long", "in": 5.0, "out": 8.0}]), "{r}");
+    let r = s.execute("clip.add", json!({"item": a, "lane": 0, "time": 20.0, "mode": "overwrite"})).unwrap();
+    assert!(r["removed"].is_null() && r["trimmed"].is_null(), "{r}");
+}
+
+/// Many shapes in one command and one undo step, each with its own paint and name.
+#[test]
+fn many_paths_go_on_one_shape_layer_at_once() {
+    let mut s = session();
+    let square = |i: usize| {
+        let (x, y) = ((i % 40) as f64, (i / 40) as f64);
+        json!({"vertices": [[x, y], [x + 0.8, y], [x + 0.8, y + 0.8], [x, y + 0.8]]})
+    };
+    let mut paths: Vec<Value> = (0..740).map(square).collect();
+    paths[3]["fill"] = json!("#ff0000");
+    paths[3]["name"] = json!("Red one");
+    let n = s.history.undo.len();
+    let r = s.execute_checked("shape.newPath", json!({"paths": paths, "closed": true, "fill": "#ffffff", "stroke": false, "name": "Squares"})).unwrap();
+    assert_eq!(s.history.undo.len(), n + 1);
+    assert_eq!(r["paths"].as_array().unwrap().len(), 740);
+    let l = layer(&s, LayerId(r["layer"].as_u64().unwrap()));
+    assert_eq!(l.name, "Squares");
+    let groups: Vec<_> = l.props.sub("contents").unwrap().groups().collect();
+    assert_eq!(groups.len(), 740);
+    let names: std::collections::HashSet<&str> = groups.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names.len(), 740);
+    assert!(names.contains("Red one") && names.contains("Shape 740"));
+    let e = s.execute_checked("shape.newPath", json!({"paths": [{"vertices": [[0, 0], [1, 1]]}, {}]})).unwrap_err().to_string();
+    assert!(e.contains("paths[1]"), "{e}");
+    assert!(s.execute_checked("shape.newPath", json!({"paths": []})).is_err());
+}

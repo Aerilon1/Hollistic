@@ -1,4 +1,4 @@
-use effectcraft_library::sfx::{self, PEAK, RATE, SOUNDS};
+use effectcraft_library::sfx::{self, AMBIENT_PEAK, PEAK, RATE, SOUNDS};
 
 fn peak(v: &[f32]) -> f64 {
     v.iter().fold(0.0f64, |m, s| m.max(f64::from(s.abs())))
@@ -14,14 +14,18 @@ fn by(id: &str) -> Vec<f32> {
 
 #[test]
 fn every_sound_has_the_listed_length_peak_and_quiet_ends() {
-    assert_eq!(SOUNDS.len(), 8);
+    assert_eq!(SOUNDS.len(), 12);
     for s in &SOUNDS {
         let v = sfx::render(s);
         assert_eq!(v.len(), (s.seconds * f64::from(RATE)).round() as usize, "{}", s.id);
         assert!(v.iter().all(|x| x.is_finite()), "{}", s.id);
         let p = peak(&v);
-        assert!((p - PEAK).abs() < 0.002, "{}: peak {p}", s.id);
+        let want = if s.ambient { AMBIENT_PEAK } else { PEAK };
+        assert!((p - want).abs() < 0.002, "{}: peak {p}", s.id);
         assert!(rms(&v) > 0.02, "{} is nearly silent", s.id);
+        if s.ambient {
+            continue; // it runs on into itself (the test below)
+        }
         assert!(v.first().is_some_and(|x| x.abs() < 0.01) && v.last().is_some_and(|x| x.abs() < 0.01), "{} clicks at an end", s.id);
     }
 }
@@ -49,6 +53,10 @@ fn the_wavs_hash_to_their_pinned_values() {
         ("record-scratch", 0x2f645adaf8cc2c68),
         ("click", 0x47c0756055e5902c),
         ("boom", 0x6770dcf47047c2ee),
+        ("rain", 0x39d176c8159eeed6),
+        ("wind", 0x4caf96460df6113e),
+        ("room", 0x6d7c90eb46172acd),
+        ("street", 0x9d95beb0aebdad75),
     ];
     if std::env::var("PRINT_SFX_HASHES").is_ok() {
         for (id, h) in &got {
@@ -90,7 +98,7 @@ fn the_record_scratch_goes_quiet_between_strokes_and_ends_in_a_slowdown() {
     assert!(at(0.45) > 3.0 * at(0.75));
 }
 
-/// Writes the eight WAVs for listening to `$LIBRARY_SOUNDS_OUT` (run with `--ignored`).
+/// Writes the WAVs for listening to `$LIBRARY_SOUNDS_OUT` (run with `--ignored`).
 #[test]
 #[ignore = "writes files for listening"]
 fn write_the_sounds_for_listening() {
@@ -103,15 +111,31 @@ fn write_the_sounds_for_listening() {
 
 /// The ding and the boom were still ringing about 20 dB under their loudest
 /// when the 6 ms end fade cut them off. Every sound but the riser (which stops on the beat by
-/// design) now dies away: its last 20 ms are at least 35 dB under its loudest 20 ms.
+/// design) and the background sounds (which repeat) now dies away: its last 20 ms are at least 35 dB under its loudest 20 ms.
 #[test]
 fn every_sound_but_the_riser_dies_away_before_its_end() {
     let win = (0.02 * f64::from(RATE)) as usize;
-    for s in SOUNDS.iter().filter(|s| s.id != "riser") {
+    for s in SOUNDS.iter().filter(|s| s.id != "riser" && !s.ambient) {
         let v = sfx::render(s);
         let loudest = v.chunks(win).map(rms).fold(0.0f64, f64::max);
         let end = rms(v.get(v.len() - win..).unwrap_or(&[]));
         let db = 20.0 * (end.max(1e-9) / loudest).log10();
         assert!(db < -35.0, "{} ends {db:.1} dB under its loudest", s.id);
+    }
+}
+
+/// A background sound repeats without a click or a change of loudness where it starts again.
+#[test]
+fn background_sounds_repeat_without_a_seam() {
+    let ambient: Vec<&sfx::Sound> = SOUNDS.iter().filter(|s| s.ambient).collect();
+    assert_eq!(ambient.iter().map(|s| s.id).collect::<Vec<_>>(), ["rain", "wind", "room", "street"]);
+    for s in ambient {
+        let v = sfx::render(s);
+        let step = v.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        let seam = (v[0] - v[v.len() - 1]).abs();
+        assert!(seam <= step, "{}: {seam} at the seam, {step} inside", s.id);
+        let quarter = RATE as usize / 4;
+        let (end, start) = (rms(&v[v.len() - quarter..]), rms(&v[..quarter]));
+        assert!(end / start < 1.8 && start / end < 1.8, "{}: {end} then {start}", s.id);
     }
 }

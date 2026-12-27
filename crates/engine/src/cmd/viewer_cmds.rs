@@ -244,28 +244,111 @@ fn pts(v: Option<&Value>) -> Vec<[f64; 2]> {
 /// when none is given. Vertices are in the layer's space, or comp space (`space: "comp"`, the
 /// default for a new layer).
 fn new_path(s: &mut Session, p: &Value) -> Result<Value> {
+    const C: &str = "shape.newPath";
+    /// The most paths of one call.
+    const MOST: usize = 20_000;
     let cid = comp_id(s, p)?;
     let comp = s.project.comp(cid).ok_or(EngineError::NoComp)?.clone();
+    let target = super::shape_tool::draw_target(s, &comp, p, C)?;
+    let comp_space = str_p(p, "space").map(|s| s == "comp").unwrap_or(target.is_none());
+    // Comp → layer space of the target (a new layer sits at the comp centre, unrotated).
+    let inv = comp_space.then(|| match target.and_then(|l| comp.layer(l)) {
+        Some(l) => {
+            let ctx = effectcraft_render::EvalCtx::new(&s.project, cid, &comp, s.time_of(cid));
+            ctx.layer_to_comp(l).0.inverse().unwrap_or(effectcraft_geom::Mat3::IDENTITY)
+        }
+        None => effectcraft_geom::Mat3::translate(effectcraft_geom::vec2(-(comp.width as f64) / 2.0, -(comp.height as f64) / 2.0)),
+    });
+    // `paths`: many shapes in one edit, each with what it has of its own over the call's paint.
+    let many = p.get("paths").and_then(Value::as_array);
+    if many.is_some_and(|m| m.is_empty() || m.len() > MOST) {
+        return Err(bad(C, format!("`paths`: 1 to {MOST} of {{vertices: [[x,y], …], …}}")));
+    }
+    let mut drawn = Vec::with_capacity(many.map_or(1, Vec::len));
+    match many {
+        None => drawn.push(drawn_path(s, p, inv.as_ref()).map_err(|e| bad(C, e))?),
+        Some(list) => {
+            let mut shared = p.clone();
+            if let Some(o) = shared.as_object_mut() {
+                for k in ["paths", "vertices", "inTangents", "outTangents", "name"] {
+                    o.remove(k);
+                }
+            }
+            for (i, one) in list.iter().enumerate() {
+                let mut q = shared.clone();
+                match (q.as_object_mut(), one.as_object()) {
+                    (Some(q), Some(one)) => q.extend(one.iter().map(|(k, v)| (k.clone(), v.clone()))),
+                    _ => return Err(bad(C, format!("paths[{i}]: an object with `vertices` [[x,y], …]"))),
+                }
+                drawn.push(drawn_path(s, &q, inv.as_ref()).map_err(|e| bad(C, format!("paths[{i}]: {e}")))?);
+            }
+        }
+    }
+    let name = str_p(p, "name").map(str::to_string);
+    let span = super::layer::new_layer_span(s, &comp);
+    let merge = merge_p(p);
+    let batch = many.is_some();
+    let (lid, made) = s.edit("Pen Tool", merge, |proj, st| {
+        let lid = match target {
+            Some(l) => l,
+            None => super::shape_tool::new_shape_layer(proj, st, &comp, cid, name.as_deref(), None, span)?,
+        };
+        // Numbered from what the layer has: finding each one's free name took longer and longer.
+        let there = proj.comp(cid).and_then(|c| c.layer(lid)).and_then(|l| l.props.sub("contents")).map_or(0, |c| c.children.len());
+        let mut made = Vec::with_capacity(drawn.len());
+        for (i, d) in drawn.into_iter().enumerate() {
+            let n = d.path.vertices.len();
+            let mut next = proj.next_id;
+            let mut ids = Ids(&mut next);
+            let pg = build::shape_path(&mut ids, d.path);
+            let path_uid = pg.uid;
+            let mut items = vec![pg];
+            items.extend(super::shape_tool::paint_items(&mut ids, &d.paint, d.bounds));
+            let label = match d.name.filter(|_| batch) {
+                Some(n) => n,
+                None if batch => format!("Shape {}", there + i + 1),
+                None => "Shape 1".to_string(),
+            };
+            let g = build::shape_group(&mut ids, &label, items);
+            proj.next_id = next;
+            let group = super::shape_tool::add_to_contents(proj, cid, lid, g, [0.0, 0.0], C)?;
+            st.selected_vertices = vec![VertexRef { layer: lid, mask: path_uid, index: n.saturating_sub(1) }];
+            made.push((group, path_uid));
+        }
+        st.selected_layers = vec![lid];
+        Ok((lid, made))
+    })?;
+    if target.is_none() {
+        super::layer::show_span(s, cid, span);
+    }
+    if batch {
+        return Ok(json!({"layer": lid.0, "paths": made.iter().map(|(g, p)| json!({"group": g, "path": p})).collect::<Vec<_>>()}));
+    }
+    let (group, path_uid) = made.first().copied().ok_or_else(|| bad(C, "no path made"))?;
+    Ok(json!({"layer": lid.0, "group": group, "path": path_uid}))
+}
+
+/// One path of [`new_path`], in the layer's space.
+struct Drawn {
+    path: ShapePath,
+    paint: super::shape_tool::ShapeTool,
+    /// `[x, y, w, h]` of its points: gradients run across them.
+    bounds: [f64; 4],
+    name: Option<String>,
+}
+
+/// The path and paint `p` describes; `inv` takes comp pixels into the layer.
+fn drawn_path(s: &Session, p: &Value, inv: Option<&effectcraft_geom::Mat3>) -> std::result::Result<Drawn, String> {
     let mut v = pts(p.get("vertices"));
     if v.is_empty() {
-        return Err(bad("shape.newPath", "need `vertices` [[x,y], …]"));
+        return Err("need `vertices` [[x,y], …]".into());
     }
     let n = v.len();
     let mut ins = pts(p.get("inTangents"));
     let mut outs = pts(p.get("outTangents"));
     ins.resize(n, [0.0; 2]);
     outs.resize(n, [0.0; 2]);
-    let target = super::shape_tool::draw_target(s, &comp, p, "shape.newPath")?;
-    let comp_space = str_p(p, "space").map(|s| s == "comp").unwrap_or(target.is_none());
-    if comp_space {
-        // Comp → layer space of the target (a new layer sits at the comp centre, unrotated).
-        let inv = match target.and_then(|l| comp.layer(l)) {
-            Some(l) => {
-                let ctx = effectcraft_render::EvalCtx::new(&s.project, cid, &comp, s.time_of(cid));
-                ctx.layer_to_comp(l).0.inverse().unwrap_or(effectcraft_geom::Mat3::IDENTITY)
-            }
-            None => effectcraft_geom::Mat3::translate(effectcraft_geom::vec2(-(comp.width as f64) / 2.0, -(comp.height as f64) / 2.0)),
-        };
+    if let Some(inv) = inv {
         for q in &mut v {
             let r = inv.apply(effectcraft_geom::vec2(q[0], q[1]));
             *q = [r.x, r.y];
@@ -276,36 +359,10 @@ fn new_path(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let path = ShapePath { vertices: v, in_tangents: ins, out_tangents: outs, closed: b_p(p, "closed").unwrap_or(false), feather: Vec::new() };
-    let paint = super::shape_tool::paint_p(p, &s.state.shape_tool, "shape.newPath")?;
-    // Gradients run across the path's points.
+    let paint = super::shape_tool::paint_p(p, &s.state.shape_tool, "shape.newPath").map_err(|e| e.to_string())?;
     let (lo, hi) =
         path.vertices.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), v| ([lo[0].min(v[0]), lo[1].min(v[1])], [hi[0].max(v[0]), hi[1].max(v[1])]));
-    let bounds = [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]];
-    let name = str_p(p, "name").map(str::to_string);
-    let span = super::layer::new_layer_span(s, &comp);
-    let merge = merge_p(p);
-    let (lid, group, path_uid) = s.edit("Pen Tool", merge, |proj, st| {
-        let lid = match target {
-            Some(l) => l,
-            None => super::shape_tool::new_shape_layer(proj, st, &comp, cid, name.as_deref(), None, span)?,
-        };
-        let mut next = proj.next_id;
-        let mut ids = Ids(&mut next);
-        let pg = build::shape_path(&mut ids, path);
-        let path_uid = pg.uid;
-        let mut items = vec![pg];
-        items.extend(super::shape_tool::paint_items(&mut ids, &paint, bounds));
-        let g = build::shape_group(&mut ids, "Shape 1", items);
-        proj.next_id = next;
-        let group = super::shape_tool::add_to_contents(proj, cid, lid, g, [0.0, 0.0], "shape.newPath")?;
-        st.selected_layers = vec![lid];
-        st.selected_vertices = vec![VertexRef { layer: lid, mask: path_uid, index: n - 1 }];
-        Ok((lid, group, path_uid))
-    })?;
-    if target.is_none() {
-        super::layer::show_span(s, cid, span);
-    }
-    Ok(json!({"layer": lid.0, "group": group, "path": path_uid}))
+    Ok(Drawn { path, paint, bounds: [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]], name: str_p(p, "name").map(str::to_string) })
 }
 
 /// Snapshot image as straight 8-bit RGBA rows (for frontends / `--out`), with the HDR step a
@@ -559,7 +616,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Pen Tool (Shape Path)",
             [],
             None,
-            "{layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, space?: comp|layer, fill?: [r,g,b]|#hex|false, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth? (default the Tools bar's, shape.toolOptions), name?, merge?}",
+            "{layer?, vertices?: [[x,y]…], paths?: (instead of vertices) [{vertices, closed?, name?, fill?, …}] (many shapes in one step, each with its own of these over the call's: much faster than one call each; reply paths: [{group, path}]), inTangents?, outTangents?, closed?, space?: comp|layer, fill?: [r,g,b]|#hex|false, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth? (default the Tools bar's, shape.toolOptions), name?, merge?}",
             shape_layer_or_none,
             new_path
         ),

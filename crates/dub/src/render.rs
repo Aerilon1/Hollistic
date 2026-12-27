@@ -41,6 +41,12 @@ pub trait Synth: Send + Sync {
     fn batch(&self) -> usize {
         1
     }
+
+    /// Hollistic: how many of them it speaks side by side, so a call with fewer leaves it
+    /// waiting (the first call, and every call while lines come slowly, takes this many).
+    fn side_by_side(&self) -> usize {
+        1
+    }
 }
 
 /// A line spoken at its pace, then again faster when it is too long for its room.
@@ -154,7 +160,7 @@ pub fn render(lines: &[Line], voice: &Voice, speed: f64, synth: &dyn Synth, prog
     // In batches (one request each on the graphics card), progress between them. They start at one
     // line and grow while lines come quickly: on the processor a full batch takes minutes, and
     // the progress stood at 0 % all that time (and Cancel waited for it).
-    let mut size = 1;
+    let mut size = synth.side_by_side().clamp(1, BATCH);
     let mut i = 0;
     while i < n {
         if !progress(i, n) {

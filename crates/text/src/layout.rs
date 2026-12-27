@@ -959,6 +959,9 @@ impl<'a> Para<'a> {
             for k in idx {
                 for g in self.items[k].glyphs_in(&run) {
                     let st = &self.runs[g.run].1;
+                    // A CJK word from another font: bold only when that font has no bold cut.
+                    let cjk = g.face != self.primaries[g.run].face && self.text[g.cluster..].chars().next().is_some_and(crate::is_cjk);
+                    let synth_bold = if cjk { fonts::fallback_synth_bold(g.face, &st.style) } else { self.primaries[g.run].synth_bold };
                     let x0 = pen;
                     pen += g.pre;
                     glyphs.push(Glyph {
@@ -968,7 +971,7 @@ impl<'a> Para<'a> {
                         y: -g.dy - g.rise,
                         size: g.size,
                         cluster: self.base + g.cluster,
-                        synth_bold: self.primaries[g.run].synth_bold || st.faux_bold,
+                        synth_bold: synth_bold || st.faux_bold,
                         synth_italic: self.primaries[g.run].synth_italic || st.faux_italic,
                         h_scale: st.h_scale,
                         v_scale: st.v_scale,
@@ -1078,7 +1081,7 @@ fn char_forms(text: &str, base: usize, runs: Runs, primaries: &[Resolved], bidi:
             let si = run_at(runs.list, runs.ordered, base + b);
             let style = &runs.list[si].1;
             let primary = primaries[si].face;
-            let face_of = |ch: char| if ch.is_whitespace() { primary } else { fonts::fallback_for(ch, primary) };
+            let face_of = |ch: char| if ch.is_whitespace() { primary } else { fonts::fallback_for_style(ch, primary, &style.style) };
             let all_small = style.opentype.all_small_caps && style.caps != Caps::All;
             let small = (style.caps == Caps::Small || all_small) && c.is_lowercase();
             let small_cap = all_small && c.is_uppercase();

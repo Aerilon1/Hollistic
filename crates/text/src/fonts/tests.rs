@@ -112,9 +112,9 @@ fn zh_hans_han_fallback_puts_the_chinese_family_first() {
     assert!(face(japanese).has_char('页') && face(chinese).has_char('页'));
     // The fallback list itself, before any coverage check: the Chinese family comes first for
     // zh-hans and second for ja, whether or not either face can draw the probe.
-    let zh_hans: Vec<FaceId> = family_faces(FallbackScript::Han, &face(base), CjkLocale::Simplified).to_vec();
+    let zh_hans: Vec<FaceId> = family_faces(FallbackScript::Han, &face(base), "Regular", CjkLocale::Simplified).to_vec();
     assert_eq!(zh_hans, [chinese, japanese], "zh-hans tries the Chinese family first");
-    let ja: Vec<FaceId> = family_faces(FallbackScript::Han, &face(base), CjkLocale::Japanese).to_vec();
+    let ja: Vec<FaceId> = family_faces(FallbackScript::Han, &face(base), "Regular", CjkLocale::Japanese).to_vec();
     assert_eq!(ja, [japanese, chinese], "ja keeps the Japanese family first");
     // ...and the face a layout actually gets for the shared ideograph.
     assert_eq!(face(fallback_for_locale('页', base, "zh-hans")).info.family, "Hiragino Sans GB");
@@ -685,4 +685,25 @@ fn a_regular_text_takes_yu_gothics_medium() {
     assert_eq!(fallback_style("Yu Gothic", "Bold"), "Bold");
     assert_eq!(fallback_style("Yu Gothic", "Light"), "Light");
     assert_eq!(fallback_style("Microsoft YaHei", "Regular"), "Regular");
+}
+
+/// Text in a bold style of a variable font, whose face is itself light, gets the bold cut of the
+/// fallback family (Bahnschrift Bold gave thin Chinese).
+#[test]
+fn a_bold_style_of_a_light_face_falls_back_to_a_bold_one() {
+    scan_system();
+    let light = resolve("Inter", "Regular").face;
+    let regular = fallback_for_style('陳', light, "Regular");
+    assert_eq!(regular, fallback_for('陳', light));
+    let bold = fallback_for_style('陳', light, "Bold");
+    let family = face(bold).info.family.clone();
+    if !face(bold).has_char('陳') {
+        eprintln!("no Chinese font is installed; skipping");
+        return;
+    }
+    let has_bold = all_faces().iter().any(|g| g.info.family == family && g.info.weight >= 600);
+    assert_eq!(face(bold).info.weight >= 600, has_bold, "{family}");
+    // Drawn thicker when there is no bold cut; never twice bold.
+    assert_eq!(fallback_synth_bold(bold, "Bold"), !has_bold);
+    assert!(!fallback_synth_bold(bold, "Regular"));
 }

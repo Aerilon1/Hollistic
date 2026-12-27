@@ -1096,19 +1096,22 @@ fn glyph_draws(font: &FontRef, gid: skrifa::GlyphId) -> bool {
     (0..strikes.len()).any(|i| strikes.get(i).is_some_and(|s| s.get(gid).is_some()))
 }
 
+/// The weight and slant a fallback face is picked for ([`style_wants`]).
+type Style = (u16, bool);
+
 /// Results of the search over every installed font in [`fallback_for`], per 256-character block and
 /// preferred face (so bold text gets the bold cut of the fallback family). `None` records that
 /// nothing installed covers the block, so the search over every font runs once per block, not once
 /// per character.
-fn fallback_cache() -> &'static RwLock<std::collections::HashMap<(u32, FaceId), Option<FaceId>>> {
-    static CACHE: OnceLock<RwLock<std::collections::HashMap<(u32, FaceId), Option<FaceId>>>> = OnceLock::new();
+fn fallback_cache() -> &'static RwLock<std::collections::HashMap<(u32, FaceId, Style), Option<FaceId>>> {
+    static CACHE: OnceLock<RwLock<std::collections::HashMap<(u32, FaceId, Style), Option<FaceId>>>> = OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
 
 /// The results of [`family_faces`], per script, preferred face and captured language policy.
 /// A lookup that finishes after a language change cannot populate another language's entry.
-fn family_faces_cache() -> &'static RwLock<std::collections::HashMap<(FallbackScript, FaceId, CjkLocale), Arc<Vec<FaceId>>>> {
-    static CACHE: OnceLock<RwLock<std::collections::HashMap<(FallbackScript, FaceId, CjkLocale), Arc<Vec<FaceId>>>>> = OnceLock::new();
+fn family_faces_cache() -> &'static RwLock<std::collections::HashMap<(FallbackScript, FaceId, Style, CjkLocale), Arc<Vec<FaceId>>>> {
+    static CACHE: OnceLock<RwLock<std::collections::HashMap<(FallbackScript, FaceId, Style, CjkLocale), Arc<Vec<FaceId>>>>> = OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
 
@@ -1118,7 +1121,19 @@ fn family_faces_cache() -> &'static RwLock<std::collections::HashMap<(FallbackSc
 /// loaded are tried after that (cheap), and any installed face that covers the character is tried
 /// last. `prefer` is returned when nothing covers it (the glyph renders as the missing-glyph box).
 pub fn fallback_for(c: char, prefer: FaceId) -> FaceId {
-    fallback_with_locale(c, prefer, || CjkLocale::from_tag(&active_cjk_locale()))
+    fallback_with_locale(c, prefer, None, || CjkLocale::from_tag(&active_cjk_locale()))
+}
+
+/// [`fallback_for`] for text set in `style`. The style of a named instance of a variable font
+/// (`Bahnschrift` `Bold`) is not its face's own (`Light`), so Chinese words beside it came out thin.
+pub fn fallback_for_style(c: char, prefer: FaceId, style: &str) -> FaceId {
+    fallback_with_locale(c, prefer, Some(style), || CjkLocale::from_tag(&active_cjk_locale()))
+}
+
+/// Whether the fallback `id` of text set in `style` is to be thickened: bold was asked for and its
+/// family has no bold cut.
+pub fn fallback_synth_bold(id: FaceId, style: &str) -> bool {
+    style_wants(style).0 >= 600 && face(id).info.weight <= 500
 }
 
 /// Choose a fallback for an explicit interface language, independent of concurrent global
@@ -1132,18 +1147,21 @@ pub fn fallback_for_locale(c: char, prefer: FaceId, tag: &str) -> FaceId {
             CjkLocale::from_tag(tag)
         }
     };
-    fallback_with_locale(c, prefer, locale)
+    fallback_with_locale(c, prefer, None, locale)
 }
 
 /// Keep a single language snapshot through the family-order lookup and cache insertion. `locale`
 /// is read only for a script with usual families: reading it takes a lock and may consult the
 /// environment, and layout asks for a fallback for every character.
-fn fallback_with_locale(c: char, prefer: FaceId, locale: impl FnOnce() -> CjkLocale) -> FaceId {
+fn fallback_with_locale(c: char, prefer: FaceId, style: Option<&str>, locale: impl FnOnce() -> CjkLocale) -> FaceId {
     let p = face(prefer);
     if p.has_char(c) || c.is_control() {
         return prefer;
     }
     let faces = all_faces();
+    // The style asked for, unless only the face itself is bold (one found by its full name).
+    let style = style.filter(|s| style_wants(s).0 >= 600 || p.info.weight < 600).unwrap_or(&p.info.style);
+    let wants = style_wants(style);
     // prefer a face of the same italic-ness that is bundled (cheap)
     for f in faces.iter().filter(|f| f.info.origin == "bundled") {
         if f.has_char(c) {
@@ -1159,7 +1177,7 @@ fn fallback_with_locale(c: char, prefer: FaceId, locale: impl FnOnce() -> CjkLoc
         if cfg!(not(target_arch = "wasm32")) && !system_scanned() {
             scan_system();
         }
-        if let Some(&id) = family_faces(script, &p, locale()).iter().find(|&&id| face(id).has_char(c)) {
+        if let Some(&id) = family_faces(script, &p, style, locale()).iter().find(|&&id| face(id).has_char(c)) {
             return id;
         }
     }
@@ -1169,7 +1187,7 @@ fn fallback_with_locale(c: char, prefer: FaceId, locale: impl FnOnce() -> CjkLoc
             return f.id;
         }
     }
-    let key = (c as u32 >> 8, prefer);
+    let key = (c as u32 >> 8, prefer, wants);
     if let Some(cached) = fallback_cache().read().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key).copied() {
         match cached {
             Some(id) if face(id).has_char(c) => return id,
@@ -1180,7 +1198,7 @@ fn fallback_with_locale(c: char, prefer: FaceId, locale: impl FnOnce() -> CjkLoc
     if cfg!(not(target_arch = "wasm32")) && !system_scanned() {
         scan_system();
     }
-    let found = system_fallback(c, &p.info.style);
+    let found = system_fallback(c, style);
     fallback_cache().write().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key, found);
     found.unwrap_or(prefer)
 }
@@ -1194,10 +1212,11 @@ fn fallback_style<'a>(family: &str, style: &'a str) -> &'a str {
 }
 
 /// The script-aware part of [`fallback_for`]: the installed faces of the platform's usual families
-/// for `script`, in the order they are tried, each in the style of `prefer`. For CJK, the other CJK
+/// for `script`, in the order they are tried, each in `style`. For CJK, the other CJK
 /// languages' families follow in the locale's order.
-fn family_faces(script: FallbackScript, prefer: &Face, locale: CjkLocale) -> Arc<Vec<FaceId>> {
-    if let Some(faces) = family_faces_cache().read().unwrap_or_else(std::sync::PoisonError::into_inner).get(&(script, prefer.id, locale)) {
+fn family_faces(script: FallbackScript, prefer: &Face, style: &str, locale: CjkLocale) -> Arc<Vec<FaceId>> {
+    let key = (script, prefer.id, style_wants(style), locale);
+    if let Some(faces) = family_faces_cache().read().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key) {
         return faces.clone();
     }
     let order: Vec<FallbackScript> = match script {
@@ -1210,11 +1229,10 @@ fn family_faces(script: FallbackScript, prefer: &Face, locale: CjkLocale) -> Arc
         }
         s => vec![s],
     };
-    let style = &prefer.info.style;
     let faces: Arc<Vec<FaceId>> = Arc::new(
         order.into_iter().flat_map(|s| families_for(s, locale)).filter_map(|fam| resolve_in(fam, fallback_style(fam, style))).map(|r| r.face).collect(),
     );
-    family_faces_cache().write().unwrap_or_else(std::sync::PoisonError::into_inner).insert((script, prefer.id, locale), faces.clone());
+    family_faces_cache().write().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key, faces.clone());
     faces
 }
 

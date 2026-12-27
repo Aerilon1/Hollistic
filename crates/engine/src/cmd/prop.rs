@@ -1,6 +1,6 @@
 //! Properties, keyframes and expressions (Animation menu + timeline/Effect Controls gestures).
 
-use effectcraft_keyframe::{Ease, EaseSpace, Interp, Keyframe, easy_ease, key_at, played_eases, set_key};
+use effectcraft_keyframe::{Ease, EaseSpace, Interp, Keyframe, Value as KV, easy_ease, key_at, played_eases, set_key};
 use effectcraft_project::{GroupKind, ItemId, Layer, LayerId, MaskMode, Node, Property, Uid};
 use effectcraft_time::{FrameRate, Tick};
 use serde_json::{Value, json};
@@ -45,6 +45,56 @@ fn with_prop<T>(
     uid: Uid,
     f: impl FnOnce(&mut Property, Tick) -> Result<T>,
 ) -> Result<T> {
+    with_prop_shown(s, label, merge, cid, lid, uid, false, |pr, lt, _| f(pr, lt))
+}
+
+/// The Transform properties a clip's In / Out animation moves.
+const EDGE_MOVED: [&str; 6] = ["position", "positionX", "positionY", "positionZ", "scale", "rotation"];
+
+/// The path of property `uid` when `l`'s In / Out animation moves it.
+fn edge_path(l: &Layer, uid: Uid) -> Option<String> {
+    let t = l.transform()?;
+    let id = EDGE_MOVED.iter().chain(&["opacity"]).find(|id| t.get(id).is_some_and(|p| p.uid == uid))?;
+    let path = format!("transform/{id}");
+    effectcraft_project::edit_sequence::edge_animated(l, &path).then_some(path)
+}
+
+/// The clip's own value that makes it show `want` where its In / Out animation makes `shown` of
+/// `own`: a move is added on top, a scale and an opacity are multiplied. Where the animation hides
+/// the clip nearly whole, `want` itself.
+fn under_animation(id: &str, own: &KV, shown: &KV, want: &KV) -> KV {
+    let (o, s, w) = (own.components(), shown.components(), want.components());
+    if o.len() != w.len() || s.len() != w.len() {
+        return want.clone();
+    }
+    let times = matches!(id, "scale" | "opacity");
+    let v: Vec<f64> = o
+        .iter()
+        .zip(&s)
+        .zip(&w)
+        .map(|((o, s), w)| match times {
+            false => o + (w - s),
+            true if s.abs() > o.abs() * 0.05 && s.abs() > 1e-6 => o * w / s,
+            true => *w,
+        })
+        .collect();
+    want.with_components(&v)
+}
+
+/// [`with_prop`]; with `own`, a property the clip's In / Out animation moves is given to `f` as the
+/// clip's own (the animation's keys out of it, written again after the edit), with the property as
+/// it shows beside it.
+#[allow(clippy::too_many_arguments)]
+fn with_prop_shown<T>(
+    s: &mut Session,
+    label: &str,
+    merge: Option<&str>,
+    cid: ItemId,
+    lid: LayerId,
+    uid: Uid,
+    own: bool,
+    f: impl FnOnce(&mut Property, Tick, Option<&Property>) -> Result<T>,
+) -> Result<T> {
     let t = s.time_of(cid);
     let linear = s.prefs.general.default_spatial_linear;
     s.edit(label, merge, |proj, state| {
@@ -52,9 +102,14 @@ fn with_prop<T>(
         let lt = l.layer_time(t);
         // Only an edit of this layer's Text Path Options ▸ Path can choose a mask as the path.
         let path_before = l.props.prop("text/pathOptions/path").filter(|p| p.uid == uid).map(|p| p.value.as_enum());
+        let mut shown = None;
+        if let Some(path) = own.then(|| edge_path(l, uid)).flatten() {
+            shown = l.props.find(uid).cloned();
+            effectcraft_project::edit_sequence::unbake(l, &path);
+        }
         let pr = l.props.find_mut(uid).ok_or_else(|| bad("prop", "property vanished"))?;
         let before: Vec<Tick> = pr.keys.iter().map(|k| k.time).collect();
-        let r = f(pr, lt)?;
+        let r = f(pr, lt, shown.as_ref())?;
         let chosen_path = path_before.map(|_| pr.value.as_enum()).filter(|&after| Some(after) != path_before);
         // Settings ▸ General ▸ Default Spatial Interpolation to Linear: new keys of spatial
         // properties get straight motion paths instead of Auto Bezier.
@@ -581,16 +636,27 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         vec![]
     };
-    let out = with_prop(s, "Change Property", merge_p(p), cid, lid, uid, |pr, lt| {
+    // Whether the time edited is inside the clip, where its In / Out animation shows.
+    let now = s.time_of(cid);
+    let inside = s.project.comp(cid).and_then(|c| c.layer(lid)).is_some_and(|l| {
+        let t = at.map_or(now, |at| l.comp_time(at));
+        l.in_point <= t && t < l.out_point
+    });
+    let out = with_prop_shown(s, "Change Property", merge_p(p), cid, lid, uid, true, |pr, lt, shown| {
         let cur = pr.value_at(lt);
         let mut nv = cur.coerce_json(&v).ok_or_else(|| bad("prop.set", format!("can't use {v} for a {} property", cur.kind_name())))?;
+        let t = at.unwrap_or(lt);
+        // During an In / Out animation the value is what the clip shows at that moment; anywhere
+        // else (outside the clip too) it is where the clip rests.
+        if let Some(b) = shown.filter(|_| inside) {
+            nv = under_animation(&pr.match_id, &pr.value_at(t), &b.value_at(t), &nv);
+        }
         // Clamp to slider ranges.
         if let effectcraft_project::ParamUi::Slider { min, max, .. } = pr.ui
             && let effectcraft_keyframe::Value::Scalar(x) = nv
         {
             nv = effectcraft_keyframe::Value::Scalar(x.clamp(min, max));
         }
-        let t = at.unwrap_or(lt);
         offset_selected_keys(pr, t, &nv, &selected);
         pr.set_value_at(t, nv.clone());
         Ok(nv.to_json())
@@ -609,6 +675,8 @@ fn get(s: &mut Session, p: &Value) -> Result<Value> {
     let l = s.project.comp(cid).and_then(|c| c.layer(lid)).ok_or(EngineError::NoComp)?;
     let pr = l.props.find(uid).ok_or_else(|| bad("prop.get", "property vanished"))?;
     let t = f_p(p, "time").map(Tick::from_seconds_f64).unwrap_or_else(|| s.time_of(cid));
+    // Moved by the clip's In / Out animation: its own value under it is told too.
+    let edge = edge_path(l, uid);
     let keys: Vec<Value> = pr
         .keys
         .iter()
@@ -617,6 +685,10 @@ fn get(s: &mut Session, p: &Value) -> Result<Value> {
             info["value"] = k.value.to_json();
             info["in"] = json!(k.in_interp.label());
             info["out"] = json!(k.out_interp.label());
+            // Written by a fade, a transition or an In / Out animation, not by hand.
+            if edge.as_deref().is_some_and(|path| l.clip.as_ref().is_some_and(|c| c.baked.iter().any(|b| b.is(path, k)))) {
+                info["animation"] = json!(true);
+            }
             info
         })
         .collect();
@@ -628,6 +700,13 @@ fn get(s: &mut Session, p: &Value) -> Result<Value> {
     });
     if let Some(o) = l.popup_options(pr) {
         out["options"] = super::popup_options(&o);
+    }
+    if let Some(path) = &edge {
+        let mut own = l.clone();
+        effectcraft_project::edit_sequence::unbake(&mut own, path);
+        if let Some(p) = own.props.find(uid) {
+            out["own"] = p.value_at(own.layer_time(t)).to_json();
+        }
     }
     // With an expression, `value` is the keyframed (pre-expression) value; also report what the
     // expression makes of it (what renders), or why it fails. A disabled one renders `value`; one
@@ -671,7 +750,7 @@ fn add_key(s: &mut Session, p: &Value) -> Result<Value> {
     let at = snapped_key_time(s, cid, lid, p, "prop.addKey")?;
     let value = p.get("value").cloned();
     let merge = merge_p(p);
-    let count = with_prop(s, "Add Keyframe", merge, cid, lid, uid, |pr, lt| {
+    let count = with_prop_shown(s, "Add Keyframe", merge, cid, lid, uid, true, |pr, lt, _| {
         let t = at.unwrap_or(lt);
         let cur = pr.value_at(t);
         let v = match &value {
@@ -694,7 +773,7 @@ fn add_key(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn toggle_key(s: &mut Session, p: &Value) -> Result<Value> {
     let (cid, lid, uid) = prop_ref(s, p, "prop.toggleKey")?;
-    with_prop(s, "Add/Remove Keyframe", None, cid, lid, uid, |pr, lt| Ok(json!(toggle_key_at(pr, lt))))
+    with_prop_shown(s, "Add/Remove Keyframe", None, cid, lid, uid, true, |pr, lt, _| Ok(json!(toggle_key_at(pr, lt))))
 }
 
 /// Add a keyframe at layer time `lt` (true), or remove the one there (false).
@@ -1607,13 +1686,18 @@ fn convert_one_expr(s: &mut Session, cid: ItemId, lid: LayerId, uid: Uid) -> Res
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        query!("prop.get", "Get Property", "{layer?, path|prop, time? (comp s)}", get),
+        query!(
+            "prop.get",
+            "Get Property",
+            "{layer?, path|prop, time? (comp s)} - reply: value, keys, …; on a clip whose In / Out animation moves the property also own (the clip's own value under the animation) and animation: true on the keys the animation wrote",
+            get
+        ),
         cmd!(
             "prop.set",
             "Set Property Value",
             [],
             None,
-            "{layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), offsetSelected? (a hand edit on one of the property's selected keys moves its other selected keys by the same change; default false)}",
+            "{layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), offsetSelected? (a hand edit on one of the property's selected keys moves its other selected keys by the same change; default false)} - on a clip with an In / Out animation: during the animation the value is what the clip shows at the playhead, anywhere else where it rests; the animation follows and no key is added",
             has_layers,
             set_selected
         ),
@@ -1623,7 +1707,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add Keyframe",
             [],
             None,
-            "{layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?, merge?}",
+            "{layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?, merge?} - on a clip with an In / Out animation the key is the clip's own: the animation is added on top of it, so the clip is still off its place at its first frame (prop.get: own)",
             has_layers,
             add_key
         ),

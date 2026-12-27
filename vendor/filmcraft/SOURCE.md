@@ -13,7 +13,10 @@ GitHub (lane L4).
   `audio-dsp`, `av1`, `avi`, `bitstream`, `codecs`, `color`, `dng`, `dnx`, `frame`, `h264`, `hevc`,
   `isobmff`, `matroska`, `media`, `mpa`, `mpeg2v`, `mpegts`, `mxf`, `ogg`, `opus`, `prores`,
   `time`, `tts`, `tts-text`, `vp8`, `vp9`). Left out: their `tests/`, `examples/` and `benches/`
-  folders and upstream's other crates, apps and docs. Nothing inside a crate was changed.
+  folders and upstream's other crates, apps and docs.
+- **One change inside a crate:** `crates/tts/src/kokoro/layers.rs` computes its one-group
+  convolutions as matrix products (`conv1d`, `conv_transpose1d`, marked `Hollistic:`, with a test
+  against candle's own). Reading aloud on the processor is several times faster.
 - **One change to the workspace root `Cargo.toml`** (upstream's, so the crates' `workspace = true`
   rows resolve unchanged): its `craft-media` row points at `../craft-libs-f0ad6c1/crates/media`
   instead of craft-libs on GitHub at f0ad6c1, the same code. Its other git rows are not used by
@@ -22,6 +25,6 @@ GitHub (lane L4).
 ## Updating
 
 Copy the new rev's crates (those `Cargo.lock` lists from FilmCraft) the same way, write `REV`,
-re-apply the `craft-media` row, and check that `Cargo.lock` lists the same packages. To work
+re-apply the `craft-media` row and the change in `crates/tts` (unless upstream has it), and check that `Cargo.lock` lists the same packages. To work
 against a FilmCraft checkout instead, point the `filmcraft-*` rows of the root `Cargo.toml` (and
 `crates/dub/Cargo.toml`) at it.

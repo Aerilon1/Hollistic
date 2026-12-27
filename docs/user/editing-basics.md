@@ -282,7 +282,8 @@ Hollistic comes with its own stickers and sound effects. Open the **Effects** pa
 (**Window ▸ Effects**) and click its **Sounds & Stickers** tab.
 
 - **Sounds**: click the play button to hear one. Double-click it to add it at the playhead, or
-  drag it onto the timeline.
+  drag it onto the timeline. **Rain**, **Wind**, **Room** and **Street** are background sounds:
+  put copies end to end and they run on without a gap.
 - **Stickers**: double-click one to add it at the playhead.
 
 Each one is an ordinary clip that you can move, trim and delete.

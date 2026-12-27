@@ -203,10 +203,17 @@ pub(super) fn synth_for(s: &Session, voice: &dub::Voice) -> std::result::Result<
         let root = models_root(s).ok_or_else(|| format!("{NEEDS_VOICE}, and there is no folder to keep it in (Help ▸ AI Add-ons ▸ Change folder…)"))?;
         match dub::kokoro::find(&root, voice) {
             // On the graphics card through the AI helper when it is there.
-            Some(dir) => Ok(match effectcraft_captions::voice::remote_voice() {
-                Some(remote) => Arc::new(CardVoice::new(dir, remote)),
-                None => Arc::new(dub::kokoro::KokoroSynth::new(dir)),
-            }),
+            Some(dir) => {
+                let voice: Arc<dyn dub::Synth> = match effectcraft_captions::voice::remote_voice() {
+                    Some(remote) => Arc::new(CardVoice::new(dir, remote)),
+                    None => Arc::new(dub::kokoro::KokoroSynth::new(dir)),
+                };
+                // Lines spoken before, in any project, are read back instead of spoken again.
+                Ok(match s.config.as_ref().and_then(|c| c.dir()) {
+                    Some(d) => Arc::new(dub::kept::KeptVoice::new(voice, d.join("voice"))),
+                    None => voice,
+                })
+            }
             None => Err(format!("{NEEDS_VOICE} (Kokoro-82M, about 335 MB): {}", dub::kokoro::missing(&root, voice).unwrap_or_default())),
         }
     }

@@ -2,6 +2,7 @@
 //! everything runs in f32 on the CPU.
 
 use candle_core::{D, Tensor};
+use rayon::prelude::*;
 
 use super::weights::{Weights, err};
 use crate::TtsError;
@@ -33,16 +34,113 @@ impl Conv {
         Conv::load(wt, name, dil * (k.saturating_sub(1)) / 2, 1, dil, 1)
     }
     pub(crate) fn fwd(&self, x: &Tensor) -> R<Tensor> {
-        let y = x.conv1d(&self.w, self.pad, self.stride, self.dil, self.groups).map_err(err)?;
-        add_bias(y, self.b.as_ref())
+        let y = match self.groups {
+            1 => conv1d(x, &self.w, self.pad, self.stride, self.dil),
+            _ => x.conv1d(&self.w, self.pad, self.stride, self.dil, self.groups),
+        };
+        add_bias(y.map_err(err)?, self.b.as_ref())
     }
+}
+
+/// Hollistic: about how many numbers one block of [`conv1d`] unfolds (they stay in the cache).
+const BLOCK: usize = 96 << 10;
+
+/// Hollistic: `x` as plain numbers.
+fn numbers(x: &Tensor) -> candle_core::Result<Vec<f32>> {
+    x.flatten_all()?.to_vec1::<f32>()
+}
+
+/// Hollistic: [`Tensor::conv1d`] (`[1, C, T]`, one group) as matrix products, a block of time
+/// steps on each core. candle's own runs plain loops unless the whole program is built for newer
+/// processors; its matrix product picks the processor's vector instructions when it runs.
+fn conv1d(x: &Tensor, w: &Tensor, pad: usize, stride: usize, dil: usize) -> candle_core::Result<Tensor> {
+    let ((b, c, t), (o, wc, k)) = (x.dims3()?, w.dims3()?);
+    let reach = dil * k.saturating_sub(1) + 1;
+    if b != 1 || wc != c || stride == 0 || c * k == 0 || t + 2 * pad < reach {
+        return x.conv1d(w, pad, stride, dil, 1);
+    }
+    let len = (t + 2 * pad - reach) / stride + 1;
+    let w = w.reshape((o, c * k))?.t()?.contiguous()?;
+    let src = numbers(x)?;
+    let rows = (BLOCK / (c * k)).clamp(16, 1024);
+    // Each block's output, `[steps, O]`.
+    let blocks: Vec<Vec<f32>> = (0..len.div_ceil(rows))
+        .into_par_iter()
+        .map(|i| {
+            let from = i * rows;
+            let n = rows.min(len - from);
+            let mut m = vec![0f32; n * c * k];
+            for (row, l) in m.chunks_exact_mut(c * k).zip(from..) {
+                let at = l * stride; // of the padded input
+                let inside = dil == 1 && at >= pad && at - pad + k <= t;
+                for (cell, chan) in row.chunks_exact_mut(k).zip(src.chunks_exact(t)) {
+                    if let Some(run) = inside.then(|| chan.get(at - pad..at - pad + k)).flatten() {
+                        cell.copy_from_slice(run);
+                        continue;
+                    }
+                    for (i, v) in cell.iter_mut().enumerate() {
+                        if let Some(s) = (at + i * dil).checked_sub(pad).and_then(|at| chan.get(at)) {
+                            *v = *s;
+                        }
+                    }
+                }
+            }
+            numbers(&Tensor::from_vec(m, (n, c * k), x.device())?.matmul(&w)?)
+        })
+        .collect::<candle_core::Result<_>>()?;
+    let mut out = vec![0f32; o * len];
+    out.par_chunks_exact_mut(len).enumerate().for_each(|(ch, chan)| {
+        for (part, block) in chan.chunks_mut(rows).zip(&blocks) {
+            for (v, row) in part.iter_mut().zip(block.chunks_exact(o)) {
+                *v = row.get(ch).copied().unwrap_or(0.0);
+            }
+        }
+    });
+    Tensor::from_vec(out, (1, o, len), x.device())
+}
+
+/// Hollistic: [`Tensor::conv_transpose1d`] (`[1, C, T]`, one group) as a matrix product, for the
+/// same reason as [`conv1d`]: every input step's share of the output, then added where it falls.
+fn conv_transpose1d(x: &Tensor, w: &Tensor, pad: usize, out_pad: usize, stride: usize) -> candle_core::Result<Tensor> {
+    let ((b, c, t), (wc, o, k)) = (x.dims3()?, w.dims3()?);
+    if b != 1 || wc != c || t == 0 || o * k == 0 || (t - 1) * stride + k + out_pad <= 2 * pad {
+        return x.conv_transpose1d(w, pad, out_pad, stride, 1, 1);
+    }
+    let len = (t - 1) * stride + k + out_pad - 2 * pad;
+    let share = numbers(&x.squeeze(0)?.t()?.contiguous()?.matmul(&w.reshape((c, o * k))?)?)?;
+    let mut out = vec![0f32; o * len];
+    out.par_chunks_exact_mut(len).enumerate().for_each(|(ch, chan)| {
+        for (i, row) in share.chunks_exact(o * k).enumerate() {
+            for (j, v) in row.iter().skip(ch * k).take(k).enumerate() {
+                if let Some(y) = (i * stride + j).checked_sub(pad).and_then(|at| chan.get_mut(at)) {
+                    *y += v;
+                }
+            }
+        }
+    });
+    Tensor::from_vec(out, (1, o, len), x.device())
+}
+
+/// Hollistic: `f(channel, its samples)` on every channel of `x` (`[1, C, T]`), a channel on each
+/// core. candle does such steps one after another on one core.
+fn each_channel(x: &Tensor, f: impl Fn(usize, &mut [f32]) + Sync) -> candle_core::Result<Tensor> {
+    let shape = x.dims3()?;
+    let mut v = numbers(x)?;
+    if shape.2 > 0 {
+        v.par_chunks_exact_mut(shape.2).enumerate().for_each(|(i, chan)| f(i % shape.1, chan));
+    }
+    Tensor::from_vec(v, shape, x.device())
 }
 
 fn add_bias(y: Tensor, b: Option<&Tensor>) -> R<Tensor> {
     match b {
         Some(b) => {
-            let c = b.dims1().map_err(err)?;
-            y.broadcast_add(&b.reshape((1, c, 1)).map_err(err)?).map_err(err)
+            let b = numbers(b).map_err(err)?;
+            each_channel(&y, |ch, chan| {
+                let b = b.get(ch).copied().unwrap_or(0.0);
+                chan.iter_mut().for_each(|v| *v += b);
+            })
+            .map_err(err)
         }
         None => Ok(y),
     }
@@ -63,8 +161,11 @@ impl ConvT {
         Ok(ConvT { w: wt.get(&format!("{name}.weight"))?, b: wt.get(&format!("{name}.bias")).ok(), pad, out_pad, stride, groups })
     }
     pub(crate) fn fwd(&self, x: &Tensor) -> R<Tensor> {
-        let y = x.conv_transpose1d(&self.w, self.pad, self.out_pad, self.stride, 1, self.groups).map_err(err)?;
-        add_bias(y, self.b.as_ref())
+        let y = match self.groups {
+            1 => conv_transpose1d(x, &self.w, self.pad, self.out_pad, self.stride),
+            _ => x.conv_transpose1d(&self.w, self.pad, self.out_pad, self.stride, 1, self.groups),
+        };
+        add_bias(y.map_err(err)?, self.b.as_ref())
     }
 }
 
@@ -138,9 +239,18 @@ impl AdaIn {
     }
     pub(crate) fn fwd(&self, x: &Tensor, s: &Tensor) -> R<Tensor> {
         let (gamma, beta) = style_affine(&self.fc, s)?;
-        let c = gamma.dim(1).map_err(err)?;
-        let n = norm_last(x, 1e-5)?;
-        n.broadcast_mul(&gamma.reshape((1, c, 1)).map_err(err)?).map_err(err)?.broadcast_add(&beta.reshape((1, c, 1)).map_err(err)?).map_err(err)
+        let (gamma, beta) = (numbers(&gamma).map_err(err)?, numbers(&beta).map_err(err)?);
+        each_channel(x, |ch, chan| {
+            let (g, b) = (gamma.get(ch).copied().unwrap_or(1.0), beta.get(ch).copied().unwrap_or(0.0));
+            let n = chan.len() as f64;
+            let mean = (chan.iter().map(|v| f64::from(*v)).sum::<f64>() / n) as f32;
+            let var = (chan.iter().map(|v| f64::from((*v - mean) * (*v - mean))).sum::<f64>() / n) as f32;
+            let g = g / (var + 1e-5).sqrt();
+            for v in chan {
+                *v = (*v - mean) * g + b;
+            }
+        })
+        .map_err(err)
     }
 }
 
@@ -218,10 +328,16 @@ pub(crate) fn upsample2(x: &Tensor) -> R<Tensor> {
 
 /// Snake activation `x + sin²(αx) / α` with a learned α per channel.
 pub(crate) fn snake(x: &Tensor, alpha: &Tensor) -> R<Tensor> {
-    let ax = x.broadcast_mul(alpha).map_err(err)?;
-    let s2 = ax.sin().map_err(err)?.sqr().map_err(err)?;
-    let inv = (alpha.clone() + 1e-9).map_err(err)?.recip().map_err(err)?;
-    (x + s2.broadcast_mul(&inv).map_err(err)?).map_err(err)
+    let alpha = numbers(alpha).map_err(err)?;
+    each_channel(x, |ch, chan| {
+        let a = alpha.get(ch).copied().unwrap_or(1.0);
+        let inv = 1.0 / (a + 1e-9);
+        for v in chan {
+            let s = (*v * a).sin();
+            *v += s * s * inv;
+        }
+    })
+    .map_err(err)
 }
 
 /// Generator residual block (HiFi-GAN "resblock 1" with adaptive instance norm and Snake).
@@ -358,5 +474,64 @@ impl BiLstm {
             out.extend_from_slice(b.get(i * h..(i + 1) * h).unwrap_or(&[]));
         }
         Tensor::from_vec(out, (1, t, 2 * h), x.device()).map_err(err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use candle_core::Device;
+
+    fn some(shape: (usize, usize, usize), seed: u32) -> Tensor {
+        let mut x = seed;
+        let v: Vec<f32> = (0..shape.0 * shape.1 * shape.2)
+            .map(|_| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (x >> 8) as f32 / (1u32 << 23) as f32 - 1.0
+            })
+            .collect();
+        Tensor::from_vec(v, shape, &Device::Cpu).unwrap()
+    }
+
+    fn near(a: &Tensor, b: &Tensor) {
+        assert_eq!(a.dims(), b.dims());
+        let d = (a - b).unwrap().abs().unwrap().max_all().unwrap().to_scalar::<f32>().unwrap();
+        assert!(d < 1e-4, "{d}");
+    }
+
+    /// The matrix-product convolutions give what candle's give, for the shapes the model uses.
+    #[test]
+    fn convolutions_match_candles() {
+        for (c, o, k, t, pad, stride, dil) in
+            [(6, 9, 3, 50, 1, 1, 1), (4, 5, 11, 90, 25, 1, 5), (1, 3, 1, 7, 0, 1, 1), (1, 1, 3, 40, 1, 2, 1), (22, 8, 12, 61, 3, 6, 1), (3, 2, 7, 4, 3, 1, 1)]
+        {
+            let (x, w) = (some((1, c, t), 1), some((o, c, k), 2));
+            near(&conv1d(&x, &w, pad, stride, dil).unwrap(), &x.conv1d(&w, pad, stride, dil, 1).unwrap());
+        }
+        // Over several blocks.
+        let (x, w) = (some((1, 64, 9000), 3), some((2, 64, 11), 4));
+        near(&conv1d(&x, &w, 5, 1, 1).unwrap(), &x.conv1d(&w, 5, 1, 1, 1).unwrap());
+        for (c, o, k, t, pad, out_pad, stride) in [(8, 4, 20, 33, 5, 0, 10), (4, 2, 12, 50, 3, 0, 6), (3, 3, 3, 9, 1, 1, 2), (2, 5, 4, 1, 0, 0, 3)] {
+            let (x, w) = (some((1, c, t), 5), some((c, o, k), 6));
+            near(&conv_transpose1d(&x, &w, pad, out_pad, stride).unwrap(), &x.conv_transpose1d(&w, pad, out_pad, stride, 1, 1).unwrap());
+        }
+    }
+
+    /// The steps done a channel on each core give what the tensor formulas do.
+    #[test]
+    fn channel_steps_match_the_tensor_formulas() {
+        let (x, alpha) = (some((1, 7, 4001), 7), (some((1, 7, 1), 8) + 1.5).unwrap());
+        let s2 = x.broadcast_mul(&alpha).unwrap().sin().unwrap().sqr().unwrap();
+        let want = (&x + s2.broadcast_div(&alpha).unwrap()).unwrap();
+        near(&snake(&x, &alpha).unwrap(), &want);
+        // 3 style values to 14: scale and shift of each channel.
+        let fc = Linear { w: some((1, 3, 14), 9).squeeze(0).unwrap(), b: None };
+        let s = some((1, 1, 3), 10).squeeze(0).unwrap();
+        let (gamma, beta) = style_affine(&fc, &s).unwrap();
+        let (g, b) = (gamma.reshape((1, 7, 1)).unwrap(), beta.reshape((1, 7, 1)).unwrap());
+        let want = norm_last(&x, 1e-5).unwrap().broadcast_mul(&g).unwrap().broadcast_add(&b).unwrap();
+        near(&AdaIn { fc }.fwd(&x, &s).unwrap(), &want);
+        let bias = some((1, 1, 7), 11).flatten_all().unwrap();
+        near(&add_bias(x.clone(), Some(&bias)).unwrap(), &x.broadcast_add(&bias.reshape((1, 7, 1)).unwrap()).unwrap());
     }
 }

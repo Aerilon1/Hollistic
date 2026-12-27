@@ -53,8 +53,8 @@ fn around(a: Rect, b: Rect) -> Rect {
 }
 
 /// The titles over captions, each looked at halfway through the time it shares with a caption
-/// (in and out animations are over by then).
-fn clashes(s: &Session, cid: ItemId) -> Result<Vec<Clash>> {
+/// (in and out animations are over by then). With `only`, just that title or caption is looked at.
+fn clashes(s: &Session, cid: ItemId, only: Option<LayerId>) -> Result<Vec<Clash>> {
     let comp = s.project.comp(cid).ok_or(EngineError::NoComp)?;
     let off = |l: &Layer| {
         l.caption.as_ref().is_some_and(|m| {
@@ -67,7 +67,7 @@ fn clashes(s: &Session, cid: ItemId) -> Result<Vec<Clash>> {
     for t in comp.layers.iter().filter(|l| l.caption.is_none() && drawn(l)) {
         for c in &captions {
             let (a, b) = (t.in_point.max(c.in_point), t.out_point.min(c.out_point));
-            if b <= a {
+            if b <= a || only.is_some_and(|id| id != t.id && id != c.id) {
                 continue;
             }
             let mid = Tick(a.0 + (b.0 - a.0) / 2);
@@ -88,11 +88,32 @@ fn clashes(s: &Session, cid: ItemId) -> Result<Vec<Clash>> {
     Ok(out)
 }
 
+/// Tells in `out` (a command's reply) when titles cover captions in comp `cid`: `titleClashes` (how
+/// many titles) and `warning`. With `only`, just the clashes that layer (a title or a caption) is
+/// part of. Nobody saw them before the export unless they ran `captions.titleClashes`.
+pub(crate) fn warn_clashes(s: &Session, cid: ItemId, only: Option<LayerId>, out: &mut Value) {
+    let Some(comp) = s.project.comp(cid) else { return };
+    if comp.captions.is_none() {
+        return;
+    }
+    let found = clashes(s, cid, only).unwrap_or_default();
+    let Some(first) = found.iter().min_by_key(|c| c.at) else { return };
+    let name = comp.layer(first.title).map(|l| l.name.as_str()).unwrap_or_default();
+    let (n, at) = (found.len(), first.at.seconds());
+    let what = if n == 1 {
+        format!("The title \"{name}\" covers a caption at {at:.1} s")
+    } else {
+        format!("{n} titles cover captions, the first (\"{name}\") at {at:.1} s")
+    };
+    out["titleClashes"] = json!(n);
+    out["warning"] = json!(format!("{what}. captions.titleClashes lists them; Keep Titles Clear of Captions (captions.clearTitles) moves them."));
+}
+
 fn title_clashes(s: &mut Session, p: &Value) -> Result<Value> {
     let cid = comp_id(s, p)?;
     let comp = s.project.comp(cid).ok_or(EngineError::NoComp)?;
     let name = |id: LayerId| comp.layer(id).map(|l| l.name.clone()).unwrap_or_default();
-    let v: Vec<Value> = clashes(s, cid)?
+    let v: Vec<Value> = clashes(s, cid, None)?
         .iter()
         .map(|c| {
             let ids: Vec<u64> = c.captions.iter().map(|l| l.0).collect();
@@ -122,7 +143,8 @@ fn shift(p: &mut Property, d: &[f64]) {
         KValue::Scalar(x) => KValue::Scalar(x + d.first().copied().unwrap_or(0.0)),
         _ => {
             let j = v.to_json();
-            let n: Vec<f64> = j.as_array().into_iter().flatten().enumerate().map(|(i, x)| x.as_f64().unwrap_or(0.0) + d.get(i).copied().unwrap_or(0.0)).collect();
+            let n: Vec<f64> =
+                j.as_array().into_iter().flatten().enumerate().map(|(i, x)| x.as_f64().unwrap_or(0.0) + d.get(i).copied().unwrap_or(0.0)).collect();
             v.coerce_json(&json!(n)).unwrap_or_else(|| v.clone())
         }
     };
@@ -134,7 +156,7 @@ fn shift(p: &mut Property, d: &[f64]) {
 
 fn clear_titles(s: &mut Session, p: &Value) -> Result<Value> {
     let cid = comp_id(s, p)?;
-    let found = clashes(s, cid)?;
+    let found = clashes(s, cid, None)?;
     let comp = s.project.comp(cid).ok_or(EngineError::NoComp)?;
     let h = f64::from(comp.height.max(1));
     let gap = match f_p(p, "gap") {
@@ -209,5 +231,22 @@ mod tests {
         assert_eq!(way_out([200.0, 940.0, 800.0, 1070.0], cap, 10.0, 1080.0), -180.0);
         // No room either way: the side with more of it.
         assert_eq!(way_out([0.0, 0.0, 900.0, 1080.0], cap, 10.0, 1080.0), -190.0);
+    }
+
+    /// With `justify: left`, a title's `position` is where its text starts, however long it is.
+    #[test]
+    fn a_left_justified_title_starts_at_its_position() {
+        let mut s = Session::default();
+        s.execute("project.setup", json!({"width": 1920, "height": 1080, "frameRate": 30, "duration": 20})).unwrap();
+        let mut left = |text: &str| {
+            let r = s.execute("clip.addTitle", json!({"text": text, "time": 1.0, "duration": 2.0, "position": [400, 300], "justify": "left"})).unwrap();
+            let cid = s.active_comp_id().unwrap();
+            let comp = s.active_comp().unwrap();
+            let l = comp.layers.iter().find(|l| l.id.0 == r["layer"].as_u64().unwrap()).unwrap();
+            box_at(&s, cid, comp, l, Tick::from_seconds_f64(2.0)).unwrap()
+        };
+        let (short, long) = (left("Hi"), left("Hello, a much longer name"));
+        assert!((short[0] - 400.0).abs() < 15.0 && (long[0] - short[0]).abs() < 1.0, "{short:?} {long:?}");
+        assert!(long[2] > short[2] + 300.0, "{short:?} {long:?}");
     }
 }

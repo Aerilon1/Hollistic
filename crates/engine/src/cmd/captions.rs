@@ -34,7 +34,7 @@ use crate::jobs::{Apply, TaskStop};
 use crate::{EditorState, EngineError, Result, Session, cmd, query};
 
 // The caption theme library commands (a child module: it shares this file's helpers).
-mod clear_titles;
+pub(crate) mod clear_titles;
 mod library;
 // Find Speakers, speaker names and reassigning words.
 mod speakers;
@@ -3148,7 +3148,11 @@ fn add_caption(s: &mut Session, p: &Value) -> Result<Value> {
             c.layers.iter().filter(|l| l.caption.as_ref().is_some_and(|m| m.track == id) && l.in_point >= start && l.in_point < end).min_by_key(|l| l.in_point)
         })
         .map(|l| l.id.0);
-    Ok(json!({"track": id, "layer": layer, "start": at, "end": end.seconds()}))
+    let mut out = json!({"track": id, "layer": layer, "start": at, "end": end.seconds()});
+    if let Some(l) = layer {
+        clear_titles::warn_clashes(s, cid, Some(LayerId(l)), &mut out);
+    }
+    Ok(out)
 }
 
 /// `captions.info`: tracks and their captions (the Captions panel reads this).
@@ -3558,7 +3562,7 @@ fn base_specs() -> Vec<CommandSpec> {
             "Add Caption Here",
             [],
             None,
-            "{comp?, track?, time (comp seconds), text, duration? (seconds; default 0.4 s a word, 1-5 s; it ends where the next caption starts at the latest)} → {track, layer, start, end}: one caption by hand, in the track's style; refused inside another caption",
+            "{comp?, track?, time (comp seconds), text, duration? (seconds; default 0.4 s a word, 1-5 s; it ends where the next caption starts at the latest)} → {track, layer, start, end, titleClashes?, warning? (a title covers it)}: one caption by hand, in the track's style; refused inside another caption",
             has_captions,
             add_caption
         ),

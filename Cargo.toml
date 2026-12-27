@@ -10,7 +10,7 @@ default-members = ["crates/aibridge", "crates/audio", "crates/automation", "crat
 exclude = ["native", "vendor"]
 
 [workspace.package]
-version = "0.24.1"
+version = "0.24.2"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"

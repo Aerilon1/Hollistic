@@ -207,7 +207,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add Clip",
             [],
             None,
-            "{comp?, item, lane?, audioLane?, time? (s), mode?: insert|overwrite, in? (source s), out? (source s; default the item's In / Out marks; a still or solid: its length, default Settings ▸ Editing's still duration), analyze? (false: a clip added to a reframed version, sequence.makeVersion, gets its Auto Reframe without the analysis starting), replaceSound? (true: an overwrite may replace another clip's sound on audioLane; by default the sound goes to the next free audio track)} - reply: layer, audioLane (the track the sound is on); in a reframed version the clip gets Auto Reframe for the sequence's aspect in the same undo step (reply: autoReframe {layer, effect})",
+            "{comp?, item, lane?, audioLane?, time? (s), mode?: insert|overwrite, in? (source s), out? (source s; default the item's In / Out marks; a still or solid: its length, default Settings ▸ Editing's still duration), analyze? (false: a clip added to a reframed version, sequence.makeVersion, gets its Auto Reframe without the analysis starting), replaceSound? (true: an overwrite may replace another clip's sound on audioLane; by default the sound goes to the next free audio track)} - the clip ends where in..out ends from `time`, on the sequence's frames; reply: layer, audioLane (the track the sound is on), and when an overwrite took other clips on the track (titles and drawings too): removed / trimmed [{layer, name, in, out}]; in a reframed version the clip gets Auto Reframe for the sequence's aspect in the same undo step (reply: autoReframe {layer, effect})",
             has_sequence,
             clip_add
         ),
@@ -252,13 +252,21 @@ pub fn specs() -> Vec<CommandSpec> {
             clip_stretch
         ),
         cmd!("clip.roll", "Roll Edit", [], None, "{comp?, layers? (the clip before the cut), delta (s), resolve?, merge?}", has_sequence, clip_roll),
-        cmd!("clip.slip", "Slip Clip", [], None, "{comp?, layers?, delta (s), unlinked?, merge?}", has_sequence, clip_slip),
+        cmd!(
+            "clip.slip",
+            "Slip Clip",
+            [],
+            None,
+            "{comp?, layers?, delta (s: the footage moves later under the clip, so a positive delta shows an earlier part of it, a negative one a later part), unlinked?, merge?} - reply: delta (what the footage's ends allowed)",
+            has_sequence,
+            clip_slip
+        ),
         cmd!(
             "clip.addTitle",
             "Add Title",
             [],
             None,
-            "{comp?, text?, time? (s), duration? (s), lane?, preset?: lowerThird|centred|captionSafe, style? (a ready-made style of text and shape clips, linked: titles.styles lists them; text: its lines replace the text parts' words in order (a lower third: name, then role)), justify?, box? ([x, y, w, h] comp px), position?, size?, fill?}",
+            "{comp?, text?, time? (s), duration? (s), lane?, preset?: lowerThird|centred|captionSafe, style? (a ready-made style of text and shape clips, linked: titles.styles lists them; text: its lines replace the text parts' words in order (a lower third: name, then role)), justify?: left|center|right (center), box? ([x, y, w, h] comp px), position? ([x, y] comp px: the baseline's middle; with justify left its left end, with right its right end, so text starts or ends at a fixed edge), size?, fill?}",
             has_sequence,
             add_title
         ),

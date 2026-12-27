@@ -79,6 +79,40 @@ fn a_control_command_that_needs_no_ui_completes_without_a_pass() {
     assert_eq!(app.ui_passes(), 0);
 }
 
+/// Hollistic: a script that sends each command when the last one is answered gets several done in
+/// one tick (it waited for the window to be drawn between them), and what needs the window waits
+/// for the next.
+#[test]
+fn commands_sent_one_after_another_share_a_tick() {
+    let ctx = egui::Context::default();
+    let frame = eframe::Frame::_new_kittest();
+    let mut app = app_with_comp();
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.control_rx = Some(rx);
+    let rename = |name: String| ControlRequest::new("engine.execute", json!({"command": "layer.rename", "params": {"layer": 1, "name": name}}));
+    let (first, reply) = rename("n0".into());
+    tx.send(first).unwrap();
+    let script = std::thread::spawn(move || {
+        let mut reply = reply;
+        let mut n = 0;
+        while reply.recv_timeout(std::time::Duration::from_secs(5)).is_ok() {
+            n += 1;
+            let (next, r) = if n < 5 { rename(format!("n{n}")) } else { ControlRequest::new("ui.click", json!({"x": 40, "y": 40})) };
+            reply = r;
+            tx.send(next).unwrap();
+            if n == 5 {
+                return (n, reply, tx);
+            }
+        }
+        (n, reply, tx)
+    });
+    hidden_tick(&mut app, &ctx, &frame);
+    assert_eq!(app.session.active_comp().unwrap().layers[0].name, "n4", "all in one tick");
+    let (n, click, _tx) = script.join().unwrap();
+    assert_eq!(n, 5);
+    assert!(click.try_recv().is_err(), "a click still waits for its UI pass");
+}
+
 #[test]
 fn a_pass_that_cannot_draw_receives_no_synthetic_input() {
     let ctx = egui::Context::default();

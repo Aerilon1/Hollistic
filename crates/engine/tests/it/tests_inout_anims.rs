@@ -324,3 +324,60 @@ fn trims_keep_the_animations_on_the_new_edges() {
     let lt = |at| l.layer_time(t(at));
     assert_eq!(times, vec![lt(3.0), lt(3.6), lt(6.4), lt(7.0)]);
 }
+
+/// Setting a property its In animation moves sets where the clip rests; no key is added, and the
+/// animation follows.
+#[test]
+fn setting_a_property_under_an_animation_moves_the_clip_not_a_key() {
+    let (mut s, id) = session();
+    let own = val(&s, id, "transform/position", t(5.0));
+    apply(&mut s, id, "slideFade.left", "in", json!({"duration": 0.5}));
+    let (n, off) = (keys(&s, id, "transform/position").len(), val(&s, id, "transform/position", t(2.0))[0] - own[0]);
+    assert!(off < -10.0);
+    let rest = |s: &Session| val(s, id, "transform/position", t(5.0))[0];
+    let set = |s: &mut Session, at: f64, x: f64| {
+        s.execute("time.set", json!({"time": at})).unwrap();
+        s.execute("prop.set", json!({"layer": id.0, "path": "transform/position", "value": [x, own[1]]})).unwrap();
+    };
+    // After the animation, and with the playhead before the clip: where it rests.
+    for (at, x) in [(5.0, 300.0), (0.0, 420.0)] {
+        set(&mut s, at, x);
+        assert!((rest(&s) - x).abs() < 1e-6, "at {at}: {}", rest(&s));
+        assert_eq!(keys(&s, id, "transform/position").len(), n);
+        assert!((val(&s, id, "transform/position", t(2.0))[0] - x - off).abs() < 1e-6, "the slide starts as far away as before");
+    }
+    // During it: what the clip shows then. Setting what it already shows changes nothing.
+    let shown = val(&s, id, "transform/position", t(2.1))[0];
+    set(&mut s, 2.1, shown);
+    assert!((rest(&s) - 420.0).abs() < 1e-6, "{}", rest(&s));
+    set(&mut s, 2.1, shown + 50.0);
+    assert!((rest(&s) - 470.0).abs() < 1e-6, "{}", rest(&s));
+    // prop.get tells both, and which keys are the animation's.
+    let r = s.execute("prop.get", json!({"layer": id.0, "path": "transform/position"})).unwrap();
+    assert!((r["own"][0].as_f64().unwrap() - 470.0).abs() < 1e-6, "{r}");
+    assert!(r["keys"].as_array().unwrap().iter().all(|k| k["animation"] == true), "{r}");
+    // Taking the animation off leaves no key behind.
+    apply(&mut s, id, "none", "in", json!({}));
+    assert!(keys(&s, id, "transform/position").is_empty());
+    assert!((rest(&s) - 470.0).abs() < 1e-6);
+}
+
+/// A key put where the animation has one is the clip's own key: the animation is added on top.
+#[test]
+fn a_key_at_the_clip_start_is_kept_under_the_animation() {
+    let (mut s, id) = session();
+    let y = val(&s, id, "transform/position", t(5.0))[1];
+    apply(&mut s, id, "slide.left", "in", json!({"duration": 0.5}));
+    let key = |s: &mut Session, at: f64, x: f64| {
+        s.execute("prop.addKey", json!({"layer": id.0, "path": "transform/position", "time": at, "timeBase": "comp", "value": [x, y]})).unwrap();
+    };
+    key(&mut s, 2.0, 200.0);
+    key(&mut s, 6.0, 500.0);
+    let own =
+        |s: &mut Session, at: f64| s.execute("prop.get", json!({"layer": id.0, "path": "transform/position", "time": at})).unwrap()["own"][0].as_f64().unwrap();
+    assert!((own(&mut s, 2.0) - 200.0).abs() < 1e-6, "{}", own(&mut s, 2.0));
+    assert!((val(&s, id, "transform/position", t(6.0))[0] - 500.0).abs() < 1e-6);
+    apply(&mut s, id, "none", "in", json!({}));
+    let left: Vec<f64> = keys(&s, id, "transform/position").iter().map(|k| k.value.components()[0]).collect();
+    assert_eq!(left, [200.0, 500.0]);
+}

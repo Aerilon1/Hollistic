@@ -13,13 +13,14 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use filmcraft_tts::catalog;
 use filmcraft_tts::kokoro::{KOKORO_RATE, Kokoro, VoicePack};
 use filmcraft_tts_text::{Chunk, Lang, Lexicon, Overrides};
 
-use crate::render::Synth;
+use crate::render::{LineReq, Synth, speak_fitted};
 use crate::{RATE, Voice};
 
 pub use filmcraft_tts::catalog::ModelFile;
@@ -209,6 +210,48 @@ impl Synth for KokoroSynth {
         let out = Arc::new(crate::render::without_silence(out));
         spoken().lock().unwrap_or_else(PoisonError::into_inner).put(key, out.clone());
         Ok(Arc::unwrap_or_clone(out))
+    }
+
+    /// Hollistic: several lines side by side. One line keeps only a few of the processor's cores
+    /// busy (much of the model runs step by step), so a script was read slower than it is spoken.
+    fn speak_lines(&self, lines: &[LineReq], voice: &Voice) -> Result<Vec<(Vec<f32>, f64)>, String> {
+        let n = self.side_by_side().min(lines.len());
+        if n < 2 {
+            return lines.iter().map(|l| speak_fitted(self, l, voice)).collect();
+        }
+        self.load(voice)?; // once, before the threads ask for it
+        let next = AtomicUsize::new(0);
+        let work = || {
+            let mut mine = vec![];
+            while let Some((i, l)) = Some(next.fetch_add(1, Ordering::Relaxed)).and_then(|i| Some((i, lines.get(i)?))) {
+                let r = speak_fitted(self, l, voice);
+                let failed = r.is_err();
+                mine.push((i, r));
+                if failed {
+                    next.store(lines.len(), Ordering::Relaxed); // no more lines after an error
+                }
+            }
+            mine
+        };
+        let mut got = std::thread::scope(|s| {
+            let others: Vec<_> = (1..n).map(|_| s.spawn(work)).collect();
+            let mut got = work();
+            for t in others {
+                got.extend(t.join().map_err(|_| "the voice stopped unexpectedly".to_string())?);
+            }
+            Ok::<_, String>(got)
+        })?;
+        got.sort_by_key(|(i, _)| *i);
+        got.into_iter().map(|(_, r)| r).collect()
+    }
+
+    fn batch(&self) -> usize {
+        self.side_by_side()
+    }
+
+    fn side_by_side(&self) -> usize {
+        // More than four at once gain nothing and take more memory (0.9 GB for four).
+        std::thread::available_parallelism().map_or(1, |c| c.get() / 4).clamp(1, 4)
     }
 }
 

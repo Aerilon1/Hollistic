@@ -15,6 +15,9 @@ pub const RATE: u32 = 48_000;
 /// The peak of every sound, as a fraction of full scale (-1 dBFS).
 pub const PEAK: f64 = 0.891;
 
+/// The peak of a background sound (-14 dBFS): it lies under the words.
+pub const AMBIENT_PEAK: f64 = 0.2;
+
 /// One sound of the Library.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sound {
@@ -24,18 +27,24 @@ pub struct Sound {
     /// What it is for, one line.
     pub note: &'static str,
     pub seconds: f64,
+    /// A background sound: its end runs into its start, so it repeats without a seam.
+    pub ambient: bool,
 }
 
 /// Every sound, in the panel's order.
-pub const SOUNDS: [Sound; 8] = [
-    Sound { id: "whoosh", name: "Whoosh", note: "A wide air sweep for a cut or a move", seconds: 0.9 },
-    Sound { id: "swoosh", name: "Swoosh", note: "A quick bright swipe for a text or sticker entry", seconds: 0.5 },
-    Sound { id: "pop", name: "Pop", note: "A short bubble pop for a title or an emoji", seconds: 0.22 },
-    Sound { id: "ding", name: "Ding", note: "A bell for a notification or a right answer", seconds: 1.8 },
-    Sound { id: "riser", name: "Riser", note: "A rising tension build that stops on the beat", seconds: 2.4 },
-    Sound { id: "record-scratch", name: "Record Scratch", note: "A record stopping short, for the freeze-frame gag", seconds: 0.8 },
-    Sound { id: "click", name: "Click", note: "A small interface click", seconds: 0.07 },
-    Sound { id: "boom", name: "Boom", note: "A deep impact with a rumble tail", seconds: 2.0 },
+pub const SOUNDS: [Sound; 12] = [
+    Sound { id: "whoosh", name: "Whoosh", note: "A wide air sweep for a cut or a move", seconds: 0.9, ambient: false },
+    Sound { id: "swoosh", name: "Swoosh", note: "A quick bright swipe for a text or sticker entry", seconds: 0.5, ambient: false },
+    Sound { id: "pop", name: "Pop", note: "A short bubble pop for a title or an emoji", seconds: 0.22, ambient: false },
+    Sound { id: "ding", name: "Ding", note: "A bell for a notification or a right answer", seconds: 1.8, ambient: false },
+    Sound { id: "riser", name: "Riser", note: "A rising tension build that stops on the beat", seconds: 2.4, ambient: false },
+    Sound { id: "record-scratch", name: "Record Scratch", note: "A record stopping short, for the freeze-frame gag", seconds: 0.8, ambient: false },
+    Sound { id: "click", name: "Click", note: "A small interface click", seconds: 0.07, ambient: false },
+    Sound { id: "boom", name: "Boom", note: "A deep impact with a rumble tail", seconds: 2.0, ambient: false },
+    Sound { id: "rain", name: "Rain", note: "Steady rain, to repeat under a scene", seconds: 20.0, ambient: true },
+    Sound { id: "wind", name: "Wind", note: "Wind that rises and falls, to repeat under a scene", seconds: 24.0, ambient: true },
+    Sound { id: "room", name: "Room", note: "The quiet of an empty room, so silence isn't dead", seconds: 16.0, ambient: true },
+    Sound { id: "street", name: "Street", note: "A distant street with passing cars, to repeat under a scene", seconds: 24.0, ambient: true },
 ];
 
 /// The sound called `id`.
@@ -60,6 +69,10 @@ pub fn render(sound: &Sound) -> Vec<f32> {
         "record-scratch" => record_scratch(n),
         "click" => click(n),
         "boom" => boom(n),
+        "rain" => return seamless(rain(n + SEAM), n),
+        "wind" => return seamless(wind(n + SEAM), n),
+        "room" => return seamless(room(n + SEAM), n),
+        "street" => return seamless(street(n + SEAM), n),
         _ => vec![0.0; n],
     };
     finish(&mut v)
@@ -68,6 +81,17 @@ pub fn render(sound: &Sound) -> Vec<f32> {
 /// A sound as a WAV file: PCM, mono, 16 bits, [`RATE`] Hz.
 pub fn wav(sound: &Sound) -> Vec<u8> {
     wav_bytes(&render(sound), RATE)
+}
+
+/// The longest a background sound is made (10 minutes).
+pub const LONGEST: f64 = 600.0;
+
+/// A background sound at least `seconds` long, as a WAV file: the sound over and over, without a
+/// seam ([`Sound::ambient`]; any other sound once). At most [`LONGEST`].
+pub fn wav_for(sound: &Sound, seconds: f64) -> Vec<u8> {
+    let one = render(sound);
+    let n = if sound.ambient && seconds.is_finite() { (seconds.min(LONGEST) / sound.seconds).ceil().max(1.0) as usize } else { 1 };
+    wav_bytes(&one.repeat(n), RATE)
 }
 
 /// Mono 16-bit PCM WAV bytes of `samples`.
@@ -201,6 +225,25 @@ fn finish(v: &mut [f64]) -> Vec<f32> {
     let peak = v.iter().fold(0.0f64, |m, s| m.max(s.abs()));
     let k = if peak > 1e-12 { PEAK / peak } else { 0.0 };
     v.iter().map(|s| (s * k) as f32).collect()
+}
+
+/// How much longer a background sound is made than it lasts: what runs over is blended into its
+/// start (1.5 s).
+const SEAM: usize = RATE as usize * 3 / 2;
+
+/// The first `n` samples of `v`, with what follows them blended into the start (equal power), so
+/// the last sample runs on into the first; scaled to [`AMBIENT_PEAK`].
+fn seamless(v: Vec<f64>, n: usize) -> Vec<f32> {
+    let (head, over) = v.split_at(n.min(v.len()));
+    let mut out = head.to_vec();
+    let len = over.len().max(1) as f64;
+    for (i, (o, x)) in out.iter_mut().zip(over).enumerate() {
+        let a = i as f64 / len * PI / 2.0;
+        *o = *o * a.sin() + x * a.cos();
+    }
+    let peak = out.iter().fold(0.0f64, |m, s| m.max(s.abs()));
+    let k = if peak > 1e-12 { AMBIENT_PEAK / peak } else { 0.0 };
+    out.iter().map(|s| (s * k) as f32).collect()
 }
 
 /// Seconds at sample `i`.
@@ -346,6 +389,76 @@ fn boom(n: usize) -> Vec<f64> {
             let low = rumble.tick(x, 220.0, 0.7).low * (-t / 0.35).exp() * 0.8;
             let hit = hp.tick(x, 1200.0, 0.7).high * (-t / 0.006).exp() * 0.5;
             soft((body + low + hit) * 1.8) * tail(i, n, 0.8)
+        })
+        .collect()
+}
+
+/// Steady rain: a soft hiss over a darker wash, and drops close by (short bright taps at random
+/// moments, some 60 a second).
+fn rain(n: usize) -> Vec<f64> {
+    let (mut noise, mut dice) = (Noise(0x5eed_0009), Noise(0x5eed_000a));
+    let (mut hiss, mut air, mut wash, mut tap) = (Svf::default(), Svf::default(), Svf::default(), Svf::default());
+    let (mut drop, mut pitch) = (0.0f64, 3000.0f64);
+    (0..n)
+        .map(|i| {
+            let t = secs(i);
+            let x = noise.next();
+            let far = air.tick(hiss.tick(x, 1200.0, 0.6).high, 7000.0, 0.6).low;
+            let low = wash.tick(x, 500.0, 0.6).band;
+            let d = dice.next();
+            if d > 1.0 - 2.0 * 60.0 / f64::from(RATE) {
+                drop = drop.max(0.25 + 0.75 * dice.next().abs().powi(3));
+                pitch = log_lerp(1800.0, 6500.0, dice.next().abs());
+            }
+            drop *= 0.996;
+            let near = tap.tick(noise.next(), pitch, 3.0).band * drop;
+            let swell = 1.0 + 0.12 * (TAU * t / 9.0).sin();
+            (far * 0.45 + low * 0.35) * swell + near * 0.5
+        })
+        .collect()
+}
+
+/// Wind: low noise whose tone and loudness wander together, with a faint whistle at the gusts.
+fn wind(n: usize) -> Vec<f64> {
+    let (mut noise, mut body, mut whistle) = (Noise(0x5eed_000b), Svf::default(), Svf::default());
+    (0..n)
+        .map(|i| {
+            let t = secs(i);
+            let gust = 0.5 + 0.28 * (TAU * t / 11.0).sin() + 0.14 * (TAU * t / 4.7 + 1.0).sin() + 0.08 * (TAU * t / 1.9 + 2.0).sin();
+            let x = noise.next();
+            let low = body.tick(x, log_lerp(160.0, 750.0, gust), 0.9).low;
+            let high = whistle.tick(x, log_lerp(500.0, 1100.0, gust), 6.0).band;
+            low * (0.25 + 0.75 * gust) + high * 0.12 * gust * gust
+        })
+        .collect()
+}
+
+/// An empty room: very soft low noise with a little air on top.
+fn room(n: usize) -> Vec<f64> {
+    let (mut noise, mut low, mut air) = (Noise(0x5eed_000c), Svf::default(), Svf::default());
+    (0..n)
+        .map(|_| {
+            let x = noise.next();
+            low.tick(x, 180.0, 0.6).low + 0.05 * air.tick(x, 2500.0, 0.6).low
+        })
+        .collect()
+}
+
+/// A distant street: a steady low rumble, and cars that pass (a wider band of noise that swells,
+/// brightens and dies away), one every few seconds.
+fn street(n: usize) -> Vec<f64> {
+    /// When each car is closest (s), how long it takes to pass (s) and how near it is.
+    const CARS: [(f64, f64, f64); 6] = [(2.8, 1.3, 0.7), (7.1, 1.8, 0.45), (10.4, 1.1, 1.0), (14.9, 1.6, 0.55), (18.3, 1.2, 0.8), (22.4, 1.5, 0.5)];
+    let (mut noise, mut rumble, mut tyres, mut engine) = (Noise(0x5eed_000d), Svf::default(), Svf::default(), Svf::default());
+    (0..n)
+        .map(|i| {
+            let t = secs(i);
+            let near: f64 = CARS.iter().map(|(at, wide, loud)| loud * (-((t - at) / wide).powi(2)).exp()).sum();
+            let x = noise.next();
+            let base = rumble.tick(x, 140.0, 0.7).low;
+            let hum = engine.tick(x, 95.0, 4.0).band;
+            let road = tyres.tick(x, log_lerp(350.0, 1100.0, near.min(1.0)), 0.7).band;
+            base * 0.8 + near * (road * 0.3 + hum * 0.25)
         })
         .collect()
 }

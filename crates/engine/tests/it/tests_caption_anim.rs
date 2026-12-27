@@ -1893,6 +1893,13 @@ fn titles_move_clear_of_the_captions() {
     let found = clashes(&mut s);
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(found.iter().all(|c| !c["captions"].as_array().unwrap().is_empty()));
+    // Told when a title is put there, and before an export.
+    let r = s.execute("clip.addTitle", json!({"text": "ON THE WORDS", "position": [700, y], "time": cap.in_point.seconds(), "duration": 1.0})).unwrap();
+    assert!(r["titleClashes"] == 1 && r["warning"].as_str().unwrap().contains("ON THE WORDS"), "{r}");
+    s.execute("edit.undo", json!({})).unwrap();
+    let r = s.execute("renderQueue.add", json!({})).unwrap();
+    assert_eq!(r["titleClashes"], 2, "{r}");
+    s.execute("edit.undo", json!({})).unwrap();
     let r = s.execute("captions.clearTitles", json!({})).unwrap();
     assert_eq!((&r["moved"], &r["left"]), (&json!([a]), &json!([b])));
     let ks = |s: &Session| keys(s.active_comp().unwrap().layers.iter().find(|l| l.id.0 == a).unwrap(), "transform/position");

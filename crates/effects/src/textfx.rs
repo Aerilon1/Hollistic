@@ -411,8 +411,8 @@ const NUMBER_FONTS: [(&str, &str, &str); 5] = [
 ];
 
 /// `text` in a bundled font as closed outlines, centred on `at` (the middle of the digits'
-/// height). Without `proportional` every character takes a digit's width.
-fn font_outlines(text: &str, font: usize, at: [f64; 2], size: f64, tracking: f64, proportional: bool) -> Vec<Vec<[f64; 2]>> {
+/// height, or with `baseline` the line they stand on). Without `proportional` every character takes a digit's width.
+fn font_outlines(text: &str, font: usize, at: [f64; 2], size: f64, tracking: f64, proportional: bool, baseline: bool) -> Vec<Vec<[f64; 2]>> {
     use effectcraft_text::kurbo::{self, Affine, PathEl, Shape};
     let (_, family, style) = NUMBER_FONTS[font.min(NUMBER_FONTS.len() - 1)];
     let st = effectcraft_keyframe::CharStyle { font: family.into(), style: style.into(), size, ..Default::default() };
@@ -428,7 +428,7 @@ fn font_outlines(text: &str, font: usize, at: [f64; 2], size: f64, tracking: f64
         .collect();
     let width = cells.iter().map(|c| c.2).sum::<f64>() + tracking * cells.len().saturating_sub(1) as f64;
     let ink = zero.0.bounding_box();
-    let base = at[1] - (ink.y0 + ink.y1) * 0.5;
+    let base = if baseline { at[1] } else { at[1] - (ink.y0 + ink.y1) * 0.5 };
     let mut x = at[0] - width * 0.5;
     let mut out: Vec<Vec<[f64; 2]>> = Vec::new();
     for (path, inset, cell) in cells {
@@ -538,12 +538,15 @@ fn numbers_plan(ctx: &EffectCtx, b: &Buf) -> TextPlan {
     let prop = pr.b("proportionalSpacing");
     let pos = b.to_px(pr.v2("position"));
     let font = pr.e("font") as usize;
+    // On the baseline, as a title's position: a number placed like the title beside it sat half a
+    // digit lower.
+    let baseline = pr.e("anchor") == 1;
     let polys = if font > 0 {
-        font_outlines(&text, font, [pos.0, pos.1], size, tracking, prop)
+        font_outlines(&text, font, [pos.0, pos.1], size, tracking, prop, baseline)
     } else {
         let wdt = line_width(&text, size, tracking, prop);
         let mut polys = Vec::new();
-        layout_line(&text, [pos.0 - wdt * 0.5, pos.1 + unit(size) * 3.0], size, tracking, prop, &mut polys);
+        layout_line(&text, [pos.0 - wdt * 0.5, pos.1 + if baseline { 0.0 } else { unit(size) * 3.0 }], size, tracking, prop, &mut polys);
         polys
     };
     let mut look = look_from(ctx, b, "compositeOnOriginal");
@@ -871,6 +874,7 @@ pub fn specs() -> Vec<EffectSpec> {
                 p("tracking", "Tracking", num(0.0), slider(-100.0, 100.0, -20.0, 50.0, 1)),
                 check("proportionalSpacing", "Proportional Spacing", true),
                 check("compositeOnOriginal", "Composite On Original", true),
+                p("fillAndStroke/anchor", "Position Is", Value::Enum(0), popup(&["Middle of the Digits", "Baseline (as a Title)"])),
             ],
             numbers,
         ),
@@ -1014,6 +1018,28 @@ mod tests {
             assert!(all[..i].iter().all(|b| b.data != a.data), "font {i} looks like an earlier one");
         }
         assert!(ink(&all[2]) > ink(&all[1]) * 1.2, "bold is heavier");
+    }
+
+    /// Position Is ▸ Baseline: the digits stand on the position, as a title's do.
+    #[test]
+    fn numbers_stand_on_the_baseline_when_asked() {
+        for font in 0..NUMBER_FONTS.len() as u32 {
+            let rows = |anchor: u32| {
+                let set = [
+                    ("format/value", num(1.0)),
+                    ("format/decimalPlaces", num(0.0)),
+                    ("font", Value::Enum(font)),
+                    ("size", num(30.0)),
+                    ("fillAndStroke/anchor", Value::Enum(anchor)),
+                ];
+                let i = run("ec.text.numbers", &set, Image::new(80, 60), 0.0).img;
+                let inked: Vec<usize> = i.data.iter().enumerate().filter(|(_, p)| p[3] > 0.5).map(|(k, _)| k / 80).collect();
+                (inked.iter().min().copied().unwrap(), inked.iter().max().copied().unwrap())
+            };
+            let ((top, bottom), (_, base)) = (rows(0), rows(1));
+            assert!((top + bottom).abs_diff(59) <= 3, "font {font}: {top}..{bottom}");
+            assert!(base.abs_diff(30) <= 2, "font {font}: stands at {base}");
+        }
     }
 
     #[test]

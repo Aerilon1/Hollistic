@@ -252,7 +252,9 @@ pub(super) fn add_title(s: &mut Session, p: &Value) -> Result<Value> {
     // Cleared on failure too (the next edit would have joined this undo step).
     s.history.merge_key = None;
     r?;
-    Ok(json!({"layer": id.0, "lane": lane}))
+    let mut out = json!({"layer": id.0, "lane": lane});
+    crate::cmd::captions::clear_titles::warn_clashes(s, cid, Some(id), &mut out);
+    Ok(out)
 }
 
 /// Hold Last Frame (the clip menu's Time group): the clip's last picture is held

@@ -700,6 +700,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let idx = s.project.render_queue.len() - 1;
     let mut v = item_json(s, &s.project.render_queue[idx], idx);
     v["item"] = json!(id);
+    super::captions::clear_titles::warn_clashes(s, cid, None, &mut v); // before the export, not after
     Ok(v)
 }
 
